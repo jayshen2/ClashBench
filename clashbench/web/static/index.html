@@ -1,0 +1,1429 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ClashBench · 节点测速与 IP 纯净度工作台</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --panel: #111a2e;
+    --panel-2: #17223a;
+    --border: #253452;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #3b82f6;
+    --accent-hover: #2563eb;
+    --green: #10b981;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --purple: #a855f7;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: radial-gradient(circle at 15% 0%, #172554 0%, var(--bg) 45%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 13.5px;
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+  a { color: #60a5fa; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1520px; margin: 0 auto; padding: 18px 20px 40px; }
+
+  /* Header */
+  .header {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 14px; flex-wrap: wrap; margin-bottom: 16px;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 38px; height: 38px; border-radius: 10px;
+    background: linear-gradient(135deg, #3b82f6, #06b6d4);
+    display: grid; place-items: center; font-weight: 800; font-size: 18px; color: #fff;
+    box-shadow: 0 6px 20px rgba(59,130,246,.35);
+  }
+  .brand h1 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: .2px; }
+  .brand .sub { font-size: 12px; color: var(--muted); }
+  .header-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+  /* Cards & Panels */
+  .card {
+    background: rgba(17, 26, 46, .92);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    margin-bottom: 14px;
+    backdrop-filter: blur(8px);
+  }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .row-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+
+  /* Inputs & Buttons */
+  select, input[type="text"], input[type="number"], input[type="password"], textarea {
+    background: #0b1324;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 13px;
+    outline: none;
+    transition: border-color .15s;
+  }
+  select:focus, input:focus, textarea:focus { border-color: var(--accent); }
+  label.chk {
+    display: inline-flex; align-items: center; gap: 6px;
+    cursor: pointer; user-select: none; color: #cbd5e1; font-size: 13px;
+  }
+  label.chk input { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--text);
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px;
+    transition: all .15s;
+  }
+  .btn:hover:not(:disabled) { border-color: #475569; background: #1e2d4d; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-primary {
+    background: linear-gradient(135deg, #3b82f6, #2563eb);
+    border-color: #3b82f6; color: #fff; font-weight: 600;
+    box-shadow: 0 4px 14px rgba(59,130,246,.3);
+  }
+  .btn-primary:hover:not(:disabled) { background: linear-gradient(135deg, #2563eb, #1d4ed8); }
+  .btn-danger { background: rgba(239,68,68,.15); border-color: rgba(239,68,68,.5); color: #fca5a5; }
+  .btn-danger:hover:not(:disabled) { background: rgba(239,68,68,.28); }
+  .btn-success { background: rgba(16,185,129,.16); border-color: rgba(16,185,129,.45); color: #6ee7b7; }
+  .btn-success:hover:not(:disabled) { background: rgba(16,185,129,.28); }
+  .btn-sm { padding: 4px 9px; font-size: 12px; border-radius: 6px; }
+
+  /* KPI Grid */
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .kpi {
+    background: rgba(17, 26, 46, .92);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+  }
+  .kpi .k-label { font-size: 12px; color: var(--muted); }
+  .kpi .k-val { font-size: 22px; font-weight: 700; margin-top: 2px; }
+  .kpi .k-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+  /* Progress bar */
+  .progress-wrap { height: 6px; background: #0f172a; border-radius: 99px; overflow: hidden; margin-top: 10px; }
+  .progress-bar {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, #3b82f6, #06b6d4, #10b981);
+    transition: width .25s ease;
+  }
+
+  /* Notices */
+  .notice {
+    background: rgba(59,130,246,.12);
+    border: 1px solid rgba(59,130,246,.35);
+    color: #bfdbfe;
+    padding: 9px 13px;
+    border-radius: 9px;
+    font-size: 12.5px;
+    margin-bottom: 12px;
+    display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+  }
+  .notice.warn {
+    background: rgba(245,158,11,.12);
+    border-color: rgba(245,158,11,.38);
+    color: #fde68a;
+  }
+  .notice.err {
+    background: rgba(239,68,68,.14);
+    border-color: rgba(239,68,68,.45);
+    color: #fecaca;
+  }
+
+  /* Badges */
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 8px; border-radius: 99px; font-size: 11.5px; font-weight: 600;
+    border: 1px solid transparent; white-space: nowrap;
+  }
+  .b-green { background: rgba(16,185,129,.15); color: #6ee7b7; border-color: rgba(16,185,129,.35); }
+  .b-blue { background: rgba(59,130,246,.16); color: #93c5fd; border-color: rgba(59,130,246,.35); }
+  .b-amber { background: rgba(245,158,11,.15); color: #fcd34d; border-color: rgba(245,158,11,.35); }
+  .b-red { background: rgba(239,68,68,.15); color: #fca5a5; border-color: rgba(239,68,68,.35); }
+  .b-slate { background: rgba(148,163,184,.14); color: #cbd5e1; border-color: rgba(148,163,184,.28); }
+  .b-purple { background: rgba(168,85,247,.16); color: #d8b4fe; border-color: rgba(168,85,247,.35); }
+
+  /* Table */
+  .table-wrap { overflow-x: auto; border-radius: var(--radius); border: 1px solid var(--border); background: rgba(17,26,46,.92); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th {
+    background: #0d1527; color: #93c5fd; font-weight: 600;
+    text-align: left; padding: 10px 10px; border-bottom: 1px solid var(--border);
+    white-space: nowrap; cursor: pointer; user-select: none;
+  }
+  thead th:hover { color: #fff; }
+  tbody td { padding: 9px 10px; border-bottom: 1px solid rgba(37,52,82,.65); vertical-align: middle; }
+  tbody tr:hover { background: rgba(30,45,77,.45); }
+  tbody tr.dead { opacity: .52; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .spd-bar-bg { width: 88px; height: 5px; background: #0f172a; border-radius: 99px; overflow: hidden; margin-top: 3px; }
+  .spd-bar-fg { height: 100%; background: linear-gradient(90deg, #3b82f6, #10b981); }
+  .node-title { font-weight: 600; color: #f1f5f9; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Export preview pill */
+  .preview-box {
+    margin-top: 10px; padding: 8px 12px; border-radius: 8px;
+    background: #0b1324; border: 1px dashed var(--border);
+    font-size: 12px; color: #cbd5e1;
+  }
+
+  /* Modal */
+  .modal-mask {
+    position: fixed; inset: 0; background: rgba(2,6,23,.72);
+    display: none; place-items: center; z-index: 100; padding: 16px;
+  }
+  .modal-mask.open { display: grid; }
+  .modal {
+    width: min(860px, 100%); max-height: 88vh; overflow-y: auto;
+    background: #111a2e; border: 1px solid var(--border);
+    border-radius: 14px; padding: 18px 20px;
+    box-shadow: 0 24px 60px rgba(0,0,0,.55);
+  }
+  .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 14px; padding-bottom: 8px; }
+  .tab-btn {
+    background: transparent; border: none; color: var(--muted);
+    padding: 6px 12px; border-radius: 7px; cursor: pointer; font-weight: 600; font-size: 13px;
+  }
+  .tab-btn.active { background: rgba(59,130,246,.2); color: #93c5fd; }
+  .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-size: 12px; color: var(--muted); font-weight: 500; }
+  .field small { font-size: 11px; color: #64748b; }
+  .provider-item {
+    border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px;
+    margin-bottom: 8px; background: #0c1426;
+  }
+  pre.json-view {
+    background: #080e1c; border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px; overflow-x: auto; font-size: 12px; max-height: 360px; color: #a5f3fc;
+  }
+  .toast {
+    position: fixed; right: 20px; bottom: 20px; z-index: 200;
+    background: #1e293b; border: 1px solid var(--accent); color: #f8fafc;
+    padding: 10px 16px; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.45);
+    display: none; font-size: 13px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- Header -->
+  <div class="header">
+    <div class="brand">
+      <div class="logo">⚡</div>
+      <div>
+        <h1>ClashBench <span class="badge b-blue" style="vertical-align:middle;margin-left:4px;">模式 A · 独立 Mihomo</span></h1>
+        <div class="sub">直读 Clash 当前订阅 · 并发无感测速 · CleanIP 纯净度检测 · 条件筛选导出 YAML</div>
+      </div>
+    </div>
+    <div class="header-actions">
+      <span id="mihomoBadge" class="badge b-slate">内核检测中...</span>
+      <button class="btn" onclick="openSettings()">⚙ 设置 / 检测源管理</button>
+    </div>
+  </div>
+
+  <!-- CleanIP Key Notice Banner -->
+  <div id="keyBanner" class="notice warn" style="display:none;">
+    <div>
+      <strong>提示：</strong>当前未填写 <strong>CleanIP API Key</strong>（<code>cip_...</code>）。
+      点击右上角「设置 → 纯净度检测源」填入在 <a href="https://cleanip.io/" target="_blank">cleanip.io</a> 免费申请的密钥即可使用 CleanIP 官方 v2 接口；
+      未填写时，系统已开启自动降级至 <strong>IPPure (免费免 Key)</strong>，开箱即可直接检测！
+    </div>
+    <button class="btn btn-sm" onclick="openSettings('purity')">立即配置 CleanIP Key</button>
+  </div>
+
+  <!-- Runtime Notices & Errors -->
+  <div id="errorBanner" class="notice err" style="display:none;"></div>
+  <div id="runtimeNotices"></div>
+
+  <!-- Control Bar -->
+  <div class="card">
+    <div class="row-between" style="margin-bottom:10px;">
+      <div class="row" style="flex:1;">
+        <span style="font-weight:600;color:#cbd5e1;">订阅来源：</span>
+        <select id="profileSelect" style="min-width:300px;max-width:480px;flex:1;" onchange="onProfileChange()"></select>
+        <button class="btn btn-sm" onclick="loadProfiles()" title="重新扫描 Clash 订阅">↻ 刷新</button>
+        <button class="btn btn-sm" onclick="openImportModal()" title="上传本地 YAML 文件或粘贴订阅链接">📥 导入 YAML / 链接</button>
+      </div>
+      <div class="row">
+        <button id="btnRunAll" class="btn btn-primary" onclick="startRun(false)">▶ 开始全面检测</button>
+        <button id="btnRunSel" class="btn" onclick="startRun(true)" style="display:none;">▶ 仅测已勾选 (<span id="selCountBtn">0</span>)</button>
+        <button id="btnStop" class="btn btn-danger" onclick="stopRun()" disabled>■ 停止</button>
+      </div>
+    </div>
+
+    <div class="row" style="padding-top:8px;border-top:1px solid rgba(37,52,82,.65);">
+      <label class="chk"><input type="checkbox" id="chkSpeed" checked /> 下载测速</label>
+      <select id="quickSpeedProvider" title="测速源（可在设置中自定义替换）"></select>
+
+      <label class="chk" style="margin-left:8px;"><input type="checkbox" id="chkPurity" checked /> IP 纯净度</label>
+      <select id="quickPurityProvider" title="纯净度检测源" onchange="updateKeyBanner()">
+        <option value="cleanip">CleanIP (cleanip.io · 需Key 20/天)</option>
+        <option value="ippure">IPPure (免Key · 住宅/广播/欺诈分)</option>
+        <option value="ipquery">IPQuery (免Key · 风险分/机房/VPN)</option>
+        <option value="proxycheck">ProxyCheck.io (免Key 100/天 · 批量风险分)</option>
+        <option value="ip_api">ip-api.com (免Key · 批量100 · 代理/机房)</option>
+        <option value="ip2location">IP2Location.io (免Key 1000/天)</option>
+        <option value="ipapi_is">ipapi.is (可选Key · 机房/代理/滥用)</option>
+        <option value="abuseipdb">AbuseIPDB (需免费Key 1000/天 · 举报黑名单)</option>
+        <option value="vpnapi">vpnapi.io (需免费Key 1000/天 · VPN/代理)</option>
+        <option value="custom">自定义 HTTP JSON 接口</option>
+      </select>
+
+      <label class="chk" style="margin-left:8px;"><input type="checkbox" id="chkUnlock" /> 平台解锁 (ChatGPT/Claude/Gemini/NF/TT)</label>
+      <label class="chk" style="margin-left:8px;"><input type="checkbox" id="chkBypassCache" /> 忽略缓存强制重查</label>
+    </div>
+
+    <div class="progress-wrap">
+      <div id="progressBar" class="progress-bar"></div>
+    </div>
+    <div class="row-between" style="margin-top:6px;">
+      <span id="stageText" class="muted">就绪 · 等待开始检测</span>
+      <span id="progressText" class="muted">0 / 0</span>
+    </div>
+  </div>
+
+  <!-- KPI Summary -->
+  <div class="kpis">
+    <div class="kpi">
+      <div class="k-label">节点总数 / 存活</div>
+      <div class="k-val"><span id="kpiAlive">0</span> <span class="muted" style="font-size:15px;">/ <span id="kpiTotal">0</span></span></div>
+      <div class="k-sub" id="kpiRate">存活率 -</div>
+    </div>
+    <div class="kpi">
+      <div class="k-label">最高下载速度</div>
+      <div class="k-val" style="color:var(--green);"><span id="kpiMaxSpd">0.00</span> <span style="font-size:13px;">MB/s</span></div>
+      <div class="k-sub">平均：<span id="kpiAvgSpd">0.00</span> MB/s</div>
+    </div>
+    <div class="kpi">
+      <div class="k-label">住宅 IP 节点</div>
+      <div class="k-val" style="color:#38bdf8;" id="kpiRes">0</div>
+      <div class="k-sub">已检测纯净度：<span id="kpiPurity">0</span></div>
+    </div>
+    <div class="kpi">
+      <div class="k-label">当前筛选命中</div>
+      <div class="k-val" style="color:var(--purple);" id="kpiMatched">0</div>
+      <div class="k-sub">点击下方一键导出 YAML/CSV/HTML</div>
+    </div>
+  </div>
+
+  <!-- Filter & Export Card -->
+  <div class="card">
+    <div class="row" style="margin-bottom:10px;">
+      <strong style="color:#cbd5e1;">筛选条件：</strong>
+      <label class="chk"><input type="checkbox" id="fAlive" checked onchange="renderTable()" /> 仅存活</label>
+      <span class="muted">速度 ≥</span>
+      <input type="number" id="fMinSpeed" value="0" min="0" step="0.5" style="width:74px;" oninput="renderTable()" />
+      <span class="muted">MB/s</span>
+
+      <span class="muted" style="margin-left:6px;">延迟 ≤</span>
+      <input type="number" id="fMaxLat" value="0" min="0" step="50" style="width:78px;" title="0 表示不限" oninput="renderTable()" />
+      <span class="muted">ms</span>
+
+      <span class="muted" style="margin-left:6px;">风险分 ≤</span>
+      <input type="number" id="fMaxRisk" value="100" min="0" max="100" step="5" style="width:68px;" oninput="renderTable()" />
+
+      <label class="chk" style="margin-left:6px;"><input type="checkbox" id="fResOnly" onchange="renderTable()" /> 仅住宅 IP</label>
+      <label class="chk"><input type="checkbox" id="fNoBroadcast" onchange="renderTable()" /> 排除广播 IP</label>
+
+      <input type="text" id="fKeyword" placeholder="搜索节点/国家(US/JP)/IP/ASN..." style="width:210px;" oninput="renderTable()" />
+
+      <select id="fSort" onchange="renderTable()">
+        <option value="speed_desc">排序：速度从高到低</option>
+        <option value="latency_asc">排序：延迟从低到高</option>
+        <option value="risk_asc">排序：风险分从低到高</option>
+        <option value="purity_desc">排序：纯净分从高到低</option>
+        <option value="original">排序：原订阅顺序</option>
+      </select>
+    </div>
+
+    <div class="row-between" style="padding-top:10px;border-top:1px solid rgba(37,52,82,.65);">
+      <div class="row" style="flex:1;">
+        <span style="font-weight:600;color:#cbd5e1;">导出重命名：</span>
+        <input type="text" id="renameTpl" style="min-width:340px;flex:1;"
+               value="{flag} {name} | {speed} | {ip_type} | 风险{risk}"
+               oninput="updateRenamePreview()"
+               title="可用变量：{flag} {cc} {country} {city} {name} {index} {speed} {peak} {latency} {ip_type} {risk} {purity} {grade} {ip} {asn}" />
+      </div>
+      <div class="row">
+        <button class="btn btn-success" onclick="doExport('yaml')">⬇ 导出 Clash YAML</button>
+        <button class="btn" onclick="doExport('csv')">⬇ 导出 CSV</button>
+        <button class="btn" onclick="doExport('html')">⬇ 导出 HTML 报表</button>
+      </div>
+    </div>
+    <div class="preview-box" id="renamePreview">
+      可用模板变量：<code>{flag}</code> <code>{country}</code> <code>{cc}</code> <code>{city}</code> <code>{name}</code> <code>{index}</code> <code>{speed}</code> <code>{latency}</code> <code>{ip_type}</code> <code>{risk}</code> <code>{purity}</code> <code>{grade}</code>
+    </div>
+  </div>
+
+  <!-- Results Table -->
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th style="width:34px;"><input type="checkbox" id="chkAll" onchange="toggleSelectAll(this.checked)" /></th>
+          <th onclick="setSort('original')"># / 节点名称</th>
+          <th>状态</th>
+          <th onclick="setSort('latency_asc')">延迟</th>
+          <th onclick="setSort('speed_desc')">下载速度</th>
+          <th>出口 IP</th>
+          <th>地区</th>
+          <th>IP 类型</th>
+          <th onclick="setSort('purity_desc')">纯净分 / 等级</th>
+          <th onclick="setSort('risk_asc')">风险分</th>
+          <th>ASN / 运营商</th>
+          <th>解锁 / 检测源</th>
+          <th>详情</th>
+        </tr>
+      </thead>
+      <tbody id="tbody">
+        <tr><td colspan="13" style="text-align:center;padding:36px;color:var(--muted);">正在加载 Clash 订阅节点...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div id="settingsModal" class="modal-mask" onclick="if(event.target===this)closeSettings()">
+  <div class="modal">
+    <div class="row-between" style="margin-bottom:10px;">
+      <h2 style="margin:0;font-size:17px;">⚙ ClashBench 设置与可替换检测源</h2>
+      <button class="btn btn-sm" onclick="closeSettings()">✕ 关闭</button>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="purity" onclick="switchTab('purity')">IP 纯净度源 (CleanIP / 自定义)</button>
+      <button class="tab-btn" data-tab="speed" onclick="switchTab('speed')">测速源管理 (可替换)</button>
+      <button class="tab-btn" data-tab="general" onclick="switchTab('general')">Clash 与并发设置</button>
+    </div>
+
+    <!-- Tab: Purity -->
+    <div id="tab-purity" class="tab-pane">
+      <div class="form-grid">
+        <div class="field">
+          <label>主检测源</label>
+          <select id="cfgPurityProvider">
+            <option value="cleanip">CleanIP (cleanip.io 官方 API v2 · 需 Key 20/天)</option>
+            <option value="ippure">IPPure (my.ippure.com · 免 Key 住宅/广播/欺诈分)</option>
+            <option value="ipquery">IPQuery (api.ipquery.io · 免 Key 风险分/机房/VPN)</option>
+            <option value="proxycheck">ProxyCheck.io (免 Key 100/天 · 免费 Key 1000/天 · 批量)</option>
+            <option value="ip_api">ip-api.com (免 Key · 单次批量 100 IP)</option>
+            <option value="ip2location">IP2Location.io (免 Key 1000/天 · 免费 Key 5万/月)</option>
+            <option value="ipapi_is">ipapi.is (可选 Key)</option>
+            <option value="abuseipdb">AbuseIPDB (需免费 Key 1000/天 · 黑名单置信度)</option>
+            <option value="vpnapi">vpnapi.io (需免费 Key 1000/天 · VPN/代理/Tor)</option>
+            <option value="custom">自定义 HTTP JSON 接口</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>主源无 Key / 超额时自动降级源</label>
+          <select id="cfgPurityFallback">
+            <option value="ippure">自动降级到 IPPure（免 Key 住宅/广播/欺诈分，推荐）</option>
+            <option value="ipquery">自动降级到 IPQuery（免 Key 风险分/机房/VPN）</option>
+            <option value="proxycheck">自动降级到 ProxyCheck.io（免 Key 100/天 批量）</option>
+            <option value="ip_api">自动降级到 ip-api.com（免 Key 批量 100）</option>
+            <option value="ip2location">自动降级到 IP2Location.io（免 Key 1000/天）</option>
+            <option value="ipapi_is">自动降级到 ipapi.is</option>
+            <option value="none">不降级（直接显示报错）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>CleanIP API Key (<code>X-API-Key</code>)</label>
+          <input type="password" id="cfgCleanipKey" placeholder="cip_xxxxxxxxxxxxxxxx" />
+          <small>在 <a href="https://cleanip.io/" target="_blank">cleanip.io</a> 免费生成（免费版每日 20 个不同 IP，已去重缓存）</small>
+        </div>
+        <div class="field">
+          <label>单次运行 CleanIP 最大查询数 (0 = 不限)</label>
+          <input type="number" id="cfgCleanipCap" min="0" value="0" />
+          <small>建议设为 15~20，速度最快的节点优先用 CleanIP，其余自动走备用源</small>
+        </div>
+        <div class="field">
+          <label>ProxyCheck.io Key（可选）</label>
+          <input type="password" id="cfgProxycheckKey" placeholder="留空可免 Key 查 100/天" />
+          <small>在 <a href="https://proxycheck.io/" target="_blank">proxycheck.io</a> 免费注册可提额至 1000/天</small>
+        </div>
+        <div class="field">
+          <label>IP2Location.io Key（可选）</label>
+          <input type="password" id="cfgIp2locKey" placeholder="留空可免 Key 查 1000/天" />
+          <small>在 <a href="https://www.ip2location.io/" target="_blank">ip2location.io</a> 免费注册可提额至 5万/月并解锁详细代理类型</small>
+        </div>
+        <div class="field">
+          <label>AbuseIPDB Key（使用 AbuseIPDB 时填写）</label>
+          <input type="password" id="cfgAbuseipdbKey" placeholder="免费 Key 1000/天" />
+          <small>在 <a href="https://www.abuseipdb.com/" target="_blank">abuseipdb.com</a> 免费获取，权威 IP 举报黑名单分</small>
+        </div>
+        <div class="field">
+          <label>vpnapi.io Key（使用 vpnapi 时填写）</label>
+          <input type="password" id="cfgVpnapiKey" placeholder="免费 Key 1000/天" />
+          <small>在 <a href="https://vpnapi.io/" target="_blank">vpnapi.io</a> 免费获取，专测 VPN/Proxy/Tor/Relay</small>
+        </div>
+        <div class="field">
+          <label>ipapi.is Key（可选）</label>
+          <input type="password" id="cfgIpapiIsKey" placeholder="可选 API Key" />
+        </div>
+        <div class="field">
+          <label>本地纯净度缓存时长 (小时)</label>
+          <input type="number" id="cfgCacheTtl" min="0" value="24" />
+          <small id="cacheStatsText">已缓存 IP：-</small>
+        </div>
+        <div class="field" style="justify-content:flex-end;">
+          <button class="btn btn-danger btn-sm" style="align-self:flex-start;" onclick="clearCache()">🗑 清空本地 IP 缓存</button>
+        </div>
+      </div>
+
+      <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;">
+      <div style="font-weight:600;margin-bottom:8px;">自定义纯净度检测源（选择「自定义 HTTP JSON 接口」时生效，方便以后随时替换网站）</div>
+      <div class="form-grid">
+        <div class="field">
+          <label>接口 URL 模板（支持 <code>{ip}</code> 占位符）</label>
+          <input type="text" id="cfgCustomPurityUrl" placeholder="https://example.com/api/{ip}" />
+        </div>
+        <div class="field">
+          <label>是否经由节点代理请求</label>
+          <select id="cfgCustomPurityProxy">
+            <option value="false">否（直接传 {ip} 查询）</option>
+            <option value="true">是（通过待测节点访问 /me 类接口）</option>
+          </select>
+        </div>
+      </div>
+      <div class="field" style="margin-top:8px;">
+        <label>自定义请求头 JSON（如 {"X-API-Key": "..."}）</label>
+        <input type="text" id="cfgCustomPurityHeaders" placeholder="{}" />
+      </div>
+      <div class="field" style="margin-top:8px;">
+        <label>JSON 字段路径映射（点号语法，如 score.value / fraudScore）</label>
+        <textarea id="cfgCustomPurityMap" rows="4" class="mono"></textarea>
+      </div>
+    </div>
+
+    <!-- Tab: Speed -->
+    <div id="tab-speed" class="tab-pane" style="display:none;">
+      <div class="form-grid" style="margin-bottom:12px;">
+        <div class="field">
+          <label>延迟检测 URL</label>
+          <input type="text" id="cfgLatencyUrl" />
+        </div>
+        <div class="field">
+          <label>下载测速并发数（建议 1~2 保证准确）</label>
+          <input type="number" id="cfgDlConc" min="1" max="8" value="1" />
+        </div>
+        <div class="field">
+          <label>跳过测速的延迟阈值 (ms, 0=全部测速)</label>
+          <input type="number" id="cfgMaxLatSpeed" min="0" value="2500" />
+        </div>
+      </div>
+      <div class="row-between" style="margin-bottom:8px;">
+        <strong>可替换下载测速源列表：</strong>
+        <button class="btn btn-sm" onclick="addSpeedProvider()">＋ 新增自定义测速源</button>
+      </div>
+      <div id="speedProvidersList"></div>
+    </div>
+
+    <!-- Tab: General -->
+    <div id="tab-general" class="tab-pane" style="display:none;">
+      <div class="form-grid">
+        <div class="field">
+          <label>Mihomo 内核路径（独立进程，不干扰当前 Clash）</label>
+          <input type="text" id="cfgMihomoBin" />
+        </div>
+        <div class="field">
+          <label>Clash 数据目录（自动识别正在应用的订阅）</label>
+          <input type="text" id="cfgClashDir" />
+        </div>
+        <div class="field">
+          <label>额外自定义订阅 YAML 路径（可选）</label>
+          <input type="text" id="cfgCustomProfile" placeholder="留空则自动读取 Clash Verge 当前订阅" />
+        </div>
+        <div class="field">
+          <label>并发探测 Worker 数（延迟/出口IP/解锁）</label>
+          <input type="number" id="cfgProbeConc" min="1" max="32" value="10" />
+        </div>
+        <div class="field">
+          <label>导出时新建优选节点组名称</label>
+          <input type="text" id="cfgFilteredGroupName" value="🏆 优选节点" />
+        </div>
+        <div class="field">
+          <label>导出选项</label>
+          <label class="chk"><input type="checkbox" id="cfgKeepOrigGroups" checked /> 保留原订阅策略组并自动同步重命名</label>
+          <label class="chk"><input type="checkbox" id="cfgAddFilteredGroup" checked /> 顶部新增优选节点组 & 自动测速组</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="row-between" style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border);">
+      <span class="muted">所有配置实时保存到项目根目录 <code>config.yaml</code></span>
+      <div class="row">
+        <button class="btn" onclick="closeSettings()">取消</button>
+        <button class="btn btn-primary" onclick="saveSettings()">💾 保存配置</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Import Profile Modal -->
+<div id="importModal" class="modal-mask" onclick="if(event.target===this)closeImportModal()">
+  <div class="modal" style="width:min(580px,100%);">
+    <div class="row-between" style="margin-bottom:12px;">
+      <h3 style="margin:0;font-size:16px;">📥 导入 Clash 订阅（本地 YAML / 订阅链接）</h3>
+      <button class="btn btn-sm" onclick="closeImportModal()">✕ 关闭</button>
+    </div>
+    <div class="field" style="margin-bottom:14px;">
+      <label>方式 1：上传本地 Clash YAML 文件</label>
+      <input type="file" id="importFileInput" accept=".yaml,.yml" style="padding:8px;" />
+      <button class="btn btn-primary btn-sm" style="align-self:flex-start;margin-top:6px;" onclick="uploadLocalYaml()">上传并加载该文件</button>
+    </div>
+    <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;">
+    <div class="field" style="margin-bottom:10px;">
+      <label>方式 2：粘贴 Clash 订阅链接 (http/https)</label>
+      <input type="text" id="importUrlInput" placeholder="https://example.com/subscribe?..." />
+    </div>
+    <div class="field" style="margin-bottom:10px;">
+      <label>订阅名称（可选）</label>
+      <input type="text" id="importNameInput" placeholder="例如：我的订阅" />
+    </div>
+    <button class="btn btn-success btn-sm" onclick="importFromUrl()">拉取并导入订阅</button>
+  </div>
+</div>
+
+<!-- Node Detail Modal -->
+<div id="detailModal" class="modal-mask" onclick="if(event.target===this)closeDetail()">
+  <div class="modal" style="width:min(700px,100%);">
+    <div class="row-between" style="margin-bottom:10px;">
+      <h3 id="detailTitle" style="margin:0;font-size:16px;">节点详情</h3>
+      <button class="btn btn-sm" onclick="closeDetail()">✕ 关闭</button>
+    </div>
+    <div id="detailBody"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+let appConfig = null;
+let profiles = [];
+let results = [];
+let resultsByName = new Map();
+let resultsByIndex = new Map();
+let selectedNames = new Set();
+let summary = {};
+let evtSource = null;
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.style.display = 'none'; }, 3000);
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+async function api(url, opts = {}) {
+  const res = await fetch(url, opts);
+  if (!res.ok) {
+    let err = `HTTP ${res.status}`;
+    try { const j = await res.json(); err = j.detail || err; } catch {}
+    throw new Error(err);
+  }
+  return res;
+}
+
+async function init() {
+  await loadConfig();
+  await loadProfiles();
+  await loadStatus();
+  connectSSE();
+}
+
+async function loadConfig() {
+  const res = await api('/api/config');
+  appConfig = await res.json();
+
+  // Populate quick speed provider dropdown
+  const spSel = document.getElementById('quickSpeedProvider');
+  spSel.innerHTML = '';
+  for (const p of (appConfig.speedtest?.providers || [])) {
+    const opt = document.createElement('option');
+    opt.value = p.id;
+    opt.textContent = p.name;
+    if (p.id === appConfig.speedtest.active_provider) opt.selected = true;
+    spSel.appendChild(opt);
+  }
+
+  document.getElementById('quickPurityProvider').value = appConfig.purity?.provider || 'cleanip';
+  document.getElementById('chkSpeed').checked = appConfig.speedtest?.enabled ?? true;
+  document.getElementById('chkPurity').checked = appConfig.purity?.enabled ?? true;
+  document.getElementById('chkUnlock').checked = appConfig.unlock?.enabled ?? false;
+  if (appConfig.export?.rename_template) {
+    document.getElementById('renameTpl').value = appConfig.export.rename_template;
+  }
+
+  // Show CleanIP key helper banner if using cleanip without key
+  updateKeyBanner();
+}
+
+function updateKeyBanner() {
+  const chosen = document.getElementById('quickPurityProvider')?.value || appConfig?.purity?.provider || 'ippure';
+  const showBanner = (chosen === 'cleanip') && !(appConfig?.purity?.cleanip_api_key || '').trim();
+  document.getElementById('keyBanner').style.display = showBanner ? 'flex' : 'none';
+}
+
+async function loadProfiles() {
+  const res = await api('/api/profiles');
+  const data = await res.json();
+  profiles = data.profiles || [];
+  const sel = document.getElementById('profileSelect');
+  const prevVal = sel.value;
+  sel.innerHTML = '';
+
+  if (!profiles.length) {
+    const opt = document.createElement('option');
+    opt.value = '';
+    opt.textContent = '未检测到 Clash 订阅，请在设置中配置路径';
+    sel.appendChild(opt);
+    return;
+  }
+
+  for (const p of profiles) {
+    const opt = document.createElement('option');
+    opt.value = p.path;
+    const tag = p.is_active ? '【当前应用】' : (p.source_type === 'runtime_merged' ? '[运行时] ' : '');
+    opt.textContent = `${tag}${p.name} (${p.proxy_count} 节点)`;
+    sel.appendChild(opt);
+  }
+  if (prevVal && profiles.some(p => p.path === prevVal)) {
+    sel.value = prevVal;
+  }
+  const binName = (data.mihomo_binary || '').split(/[\\/]/).pop() || 'mihomo';
+  document.getElementById('mihomoBadge').textContent = `内核: ${binName}`;
+}
+
+async function onProfileChange() {
+  if (summary.running) return;
+  const path = document.getElementById('profileSelect').value;
+  if (!path) return;
+  try {
+    const res = await api(`/api/profiles/nodes?path=${encodeURIComponent(path)}`);
+    const data = await res.json();
+    // Only replace table preview if current results belong to a different profile or empty
+    if (!results.length || (summary.profile_path && summary.profile_path !== path)) {
+      results = (data.nodes || []).map(n => ({
+        index: n.index, name: n.name, protocol: n.protocol, server: n.server, port: n.port,
+        status: 'pending', alive: false, latency_ms: null, avg_mb_s: 0, peak_mb_s: 0,
+        exit_ip: '', flag: '🌐', country: '', country_code: '', city: '', asn: '', org: '',
+        purity_provider: '', purity_score: null, risk_score: null, grade: '-', ip_type: '-',
+        is_residential: null, is_broadcast: null, risk_flags: [], unlocks: {}, error: ''
+      }));
+      rebuildIndex();
+      selectedNames.clear();
+      renderTable();
+      updateKpis();
+    }
+  } catch (e) {
+    toast('加载订阅预览失败: ' + e.message);
+  }
+}
+
+async function loadStatus() {
+  const res = await api('/api/status');
+  const data = await res.json();
+  summary = data.summary || {};
+  results = data.results || [];
+  rebuildIndex();
+  if (!results.length) {
+    await onProfileChange();
+  } else {
+    // Sync selector to last tested profile if present
+    if (summary.profile_path && profiles.some(p => p.path === summary.profile_path)) {
+      document.getElementById('profileSelect').value = summary.profile_path;
+    }
+    renderTable();
+    updateKpis();
+    renderNotices(summary.notices || []);
+  }
+  updateRunButtons();
+}
+
+function rebuildIndex() {
+  resultsByName.clear();
+  resultsByIndex.clear();
+  for (const r of results) {
+    resultsByName.set(r.name, r);
+    resultsByIndex.set(r.index, r);
+  }
+}
+
+function connectSSE() {
+  if (evtSource) evtSource.close();
+  evtSource = new EventSource('/api/events');
+  evtSource.onmessage = (ev) => {
+    try {
+      const msg = JSON.parse(ev.data);
+      if (msg.type === 'snapshot') {
+        summary = msg.data.summary || {};
+        if (msg.data.results && msg.data.results.length) {
+          results = msg.data.results;
+          rebuildIndex();
+        }
+        renderNotices(summary.notices || []);
+        renderTable();
+        updateKpis();
+        updateRunButtons();
+      } else if (msg.type === 'state') {
+        summary = msg.data || {};
+        updateKpis();
+        updateRunButtons();
+      } else if (msg.type === 'node_update') {
+        const item = msg.data;
+        const existing = resultsByName.get(item.name);
+        if (existing) {
+          Object.assign(existing, item);
+        } else {
+          results.push(item);
+          resultsByName.set(item.name, item);
+          resultsByIndex.set(item.index, item);
+        }
+        throttledRender();
+      } else if (msg.type === 'notice') {
+        summary.notices = summary.notices || [];
+        if (!summary.notices.includes(msg.data.message)) {
+          summary.notices.push(msg.data.message);
+          renderNotices(summary.notices);
+        }
+      } else if (msg.type === 'completed') {
+        summary = msg.data.summary || {};
+        results = msg.data.results || results;
+        rebuildIndex();
+        renderNotices(summary.notices || []);
+        renderTable();
+        updateKpis();
+        updateRunButtons();
+        toast(summary.stage === 'cancelled' ? '检测已停止' : '全部检测已完成！');
+      } else if (msg.type === 'error') {
+        summary.last_error = msg.data?.message || '未知错误';
+        summary.running = false;
+        summary.stage = 'error';
+        updateRunButtons();
+        toast('检测出错: ' + summary.last_error);
+      }
+    } catch (e) { console.error(e); }
+  };
+}
+
+let _renderTimer = null;
+function throttledRender() {
+  if (_renderTimer) return;
+  _renderTimer = setTimeout(() => {
+    _renderTimer = null;
+    renderTable();
+    updateKpis();
+  }, 150);
+}
+
+function renderNotices(list) {
+  const el = document.getElementById('runtimeNotices');
+  if (!list || !list.length) { el.innerHTML = ''; return; }
+  el.innerHTML = list.map(m => `<div class="notice"><span>ℹ ${esc(m)}</span></div>`).join('');
+}
+
+async function startRun(selectedOnly) {
+  const profilePath = document.getElementById('profileSelect').value;
+  if (!profilePath) { toast('请先选择 Clash 订阅文件'); return; }
+  const payload = {
+    profile_path: profilePath,
+    node_names: selectedOnly ? Array.from(selectedNames) : null,
+    run_speedtest: document.getElementById('chkSpeed').checked,
+    run_purity: document.getElementById('chkPurity').checked,
+    run_unlock: document.getElementById('chkUnlock').checked,
+    speedtest_provider: document.getElementById('quickSpeedProvider').value,
+    purity_provider: document.getElementById('quickPurityProvider').value,
+    bypass_cache: document.getElementById('chkBypassCache').checked,
+  };
+  if (selectedOnly && (!payload.node_names || !payload.node_names.length)) {
+    toast('请先勾选至少一个节点'); return;
+  }
+  try {
+    document.getElementById('runtimeNotices').innerHTML = '';
+    await api('/api/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    summary.running = true;
+    updateRunButtons();
+    toast('已启动独立 Mihomo 内核开始检测...');
+  } catch (e) {
+    toast('启动失败: ' + e.message);
+  }
+}
+
+async function stopRun() {
+  await api('/api/stop', { method: 'POST' });
+  toast('正在停止检测...');
+}
+
+function updateRunButtons() {
+  const running = !!summary.running;
+  document.getElementById('btnRunAll').disabled = running;
+  document.getElementById('btnRunSel').disabled = running;
+  document.getElementById('btnStop').disabled = !running;
+  const selCnt = selectedNames.size;
+  document.getElementById('selCountBtn').textContent = selCnt;
+  document.getElementById('btnRunSel').style.display = selCnt > 0 ? 'inline-flex' : 'none';
+
+  const stageNames = {
+    idle: '就绪 · 等待开始检测',
+    booting_mihomo: '正在启动独立 Mihomo 内核（不影响当前 Clash）...',
+    probing: '阶段 1/3 · 并发检测连通性、延迟与出口 IP...',
+    speedtesting: '阶段 2/3 · 正在执行真实下载吞吐测速...',
+    purity: '阶段 3/3 · 正在执行去重 IP 纯净度检测...',
+    completed: '✅ 检测已完成 · 可直接筛选并导出 Clash YAML',
+    cancelled: '⚠ 检测已手动停止',
+    error: '❌ 运行出错（请查看上方错误提示）',
+  };
+  document.getElementById('stageText').textContent = stageNames[summary.stage] || summary.stage || '就绪';
+  const errEl = document.getElementById('errorBanner');
+  if (summary.last_error) {
+    errEl.style.display = 'flex';
+    errEl.innerHTML = `<span>❌ ${esc(summary.last_error)}</span><button class="btn btn-sm" onclick="openSettings('general')">检查内核路径</button>`;
+  } else {
+    errEl.style.display = 'none';
+  }
+  if (summary.mihomo_version) {
+    document.getElementById('mihomoBadge').textContent = `Mihomo ${summary.mihomo_version} (独立模式)`;
+  }
+}
+
+function getFilterCriteria() {
+  return {
+    alive_only: document.getElementById('fAlive').checked,
+    min_speed_mb_s: parseFloat(document.getElementById('fMinSpeed').value) || 0,
+    max_latency_ms: parseInt(document.getElementById('fMaxLat').value) || 0,
+    max_risk_score: parseInt(document.getElementById('fMaxRisk').value) ?? 100,
+    residential_only: document.getElementById('fResOnly').checked,
+    exclude_broadcast: document.getElementById('fNoBroadcast').checked,
+    keyword: document.getElementById('fKeyword').value.trim().toLowerCase(),
+    sort_by: document.getElementById('fSort').value,
+  };
+}
+
+function getFilteredResults() {
+  const f = getFilterCriteria();
+  let list = results.filter(r => {
+    if (f.alive_only && r.status !== 'pending' && r.status !== 'probing' && !r.alive) return false;
+    if (f.alive_only && (r.status === 'pending') && results.some(x => x.status !== 'pending')) return false;
+    if (f.min_speed_mb_s > 0 && (r.avg_mb_s || 0) < f.min_speed_mb_s) return false;
+    if (f.max_latency_ms > 0 && (r.latency_ms == null || r.latency_ms > f.max_latency_ms)) return false;
+    if (f.max_risk_score < 100 && (r.risk_score == null || r.risk_score > f.max_risk_score)) return false;
+    if (f.residential_only && r.is_residential !== true) return false;
+    if (f.exclude_broadcast && r.is_broadcast === true) return false;
+    if (f.keyword) {
+      const hay = `${r.name} ${r.country} ${r.country_code} ${r.city} ${r.ip_type} ${r.org} ${r.asn} ${r.exit_ip}`.toLowerCase();
+      if (!hay.includes(f.keyword)) return false;
+    }
+    return true;
+  });
+
+  if (f.sort_by === 'speed_desc') {
+    list.sort((a, b) => (b.avg_mb_s || 0) - (a.avg_mb_s || 0) || (a.latency_ms ?? 99999) - (b.latency_ms ?? 99999));
+  } else if (f.sort_by === 'latency_asc') {
+    list.sort((a, b) => (a.latency_ms ?? 99999) - (b.latency_ms ?? 99999) || (b.avg_mb_s || 0) - (a.avg_mb_s || 0));
+  } else if (f.sort_by === 'risk_asc') {
+    list.sort((a, b) => (a.risk_score ?? 999) - (b.risk_score ?? 999) || (b.avg_mb_s || 0) - (a.avg_mb_s || 0));
+  } else if (f.sort_by === 'purity_desc') {
+    list.sort((a, b) => (b.purity_score ?? -1) - (a.purity_score ?? -1) || (b.avg_mb_s || 0) - (a.avg_mb_s || 0));
+  } else {
+    list.sort((a, b) => (a.index || 0) - (b.index || 0));
+  }
+  return list;
+}
+
+function setSort(mode) {
+  document.getElementById('fSort').value = mode;
+  renderTable();
+}
+
+function updateKpis() {
+  const total = results.length;
+  const done = results.filter(r => ['done', 'failed', 'skipped'].includes(r.status)).length;
+  const alive = results.filter(r => r.alive).length;
+  const spds = results.filter(r => r.avg_mb_s > 0).map(r => r.avg_mb_s);
+  const maxSpd = spds.length ? Math.max(...spds) : 0;
+  const avgSpd = spds.length ? spds.reduce((a, b) => a + b, 0) / spds.length : 0;
+  const purityOk = results.filter(r => r.purity_score != null).length;
+  const resCnt = results.filter(r => r.is_residential === true).length;
+
+  document.getElementById('kpiTotal').textContent = total;
+  document.getElementById('kpiAlive').textContent = alive;
+  document.getElementById('kpiRate').textContent = total ? `存活率 ${(alive * 100 / total).toFixed(0)}%` : '存活率 -';
+  document.getElementById('kpiMaxSpd').textContent = maxSpd.toFixed(2);
+  document.getElementById('kpiAvgSpd').textContent = avgSpd.toFixed(2);
+  document.getElementById('kpiRes').textContent = resCnt;
+  document.getElementById('kpiPurity').textContent = purityOk;
+
+  const pct = total ? Math.round((done / total) * 100) : 0;
+  document.getElementById('progressBar').style.width = `${pct}%`;
+  document.getElementById('progressText').textContent = `${done} / ${total} (${pct}%)`;
+}
+
+function renderStatusBadge(r) {
+  const map = {
+    pending: ['待检测', 'b-slate'],
+    probing: ['探测中...', 'b-blue'],
+    speedtesting: ['测速中...', 'b-purple'],
+    purity: ['查纯净度...', 'b-amber'],
+    done: ['完成', 'b-green'],
+    failed: ['不可用', 'b-red'],
+    skipped: ['已跳过', 'b-slate'],
+  };
+  const [label, cls] = map[r.status] || [r.status, 'b-slate'];
+  return `<span class="badge ${cls}">${label}</span>`;
+}
+
+function renderLatency(ms) {
+  if (ms == null) return '<span class="muted">-</span>';
+  const cls = ms < 150 ? 'b-green' : (ms < 400 ? 'b-amber' : 'b-red');
+  return `<span class="badge ${cls}">${Math.round(ms)} ms</span>`;
+}
+
+function renderIpType(r) {
+  if (!r.ip_type || r.ip_type === '-' || r.ip_type === '未知') return '<span class="muted">-</span>';
+  let cls = 'b-slate';
+  if (r.is_residential === true && r.is_broadcast !== true) cls = 'b-green';
+  else if (r.is_broadcast === true) cls = 'b-amber';
+  else if (r.is_residential === true) cls = 'b-blue';
+  return `<span class="badge ${cls}">${esc(r.ip_type)}</span>`;
+}
+
+function renderPurity(r) {
+  if (r.purity_score == null) {
+    return r.purity_error ? `<span class="muted" title="${esc(r.purity_error)}">失败</span>` : '<span class="muted">-</span>';
+  }
+  const s = r.purity_score;
+  const cls = s >= 80 ? 'b-green' : (s >= 60 ? 'b-blue' : (s >= 40 ? 'b-amber' : 'b-red'));
+  return `<span class="badge ${cls}">${s} · ${esc(r.grade || '-')}</span>`;
+}
+
+function renderRisk(r) {
+  if (r.risk_score == null) return '<span class="muted">-</span>';
+  const rk = r.risk_score;
+  const cls = rk <= 20 ? 'b-green' : (rk <= 45 ? 'b-amber' : 'b-red');
+  return `<span class="badge ${cls}">${rk}</span>`;
+}
+
+function renderTable() {
+  const list = getFilteredResults();
+  document.getElementById('kpiMatched').textContent = list.length;
+  const tbody = document.getElementById('tbody');
+
+  if (!list.length) {
+    tbody.innerHTML = '<tr><td colspan="13" style="text-align:center;padding:32px;color:var(--muted);">当前筛选条件下没有匹配节点</td></tr>';
+    updateRenamePreview(list);
+    return;
+  }
+
+  const maxSpd = Math.max(1, ...list.map(r => r.avg_mb_s || 0));
+
+  tbody.innerHTML = list.map(r => {
+    const checked = selectedNames.has(r.name) ? 'checked' : '';
+    const spdPct = Math.min(100, Math.round(((r.avg_mb_s || 0) / maxSpd) * 100));
+    const spdHtml = r.avg_mb_s > 0
+      ? `<div><strong>${r.avg_mb_s.toFixed(2)}</strong> <span class="muted">MB/s</span></div>
+         <div class="spd-bar-bg"><div class="spd-bar-fg" style="width:${spdPct}%"></div></div>
+         <div class="muted" style="font-size:11px;">峰值 ${(r.peak_mb_s || 0).toFixed(1)}</div>`
+      : (r.speed_error ? `<span class="muted" title="${esc(r.speed_error)}">测速失败</span>` : '<span class="muted">-</span>');
+
+    const ipHtml = r.exit_ip
+      ? `<a class="mono" href="https://cleanip.io/ip/${encodeURIComponent(r.exit_ip)}" target="_blank" title="在 CleanIP.io 查看该 IP">${esc(r.exit_ip)}</a>`
+      : '<span class="muted">-</span>';
+
+    const locHtml = r.country_code
+      ? `${esc(r.flag)} <strong>${esc(r.country_code)}</strong> <span class="muted">${esc(r.city || r.country)}</span>`
+      : '<span class="muted">-</span>';
+
+    const orgHtml = r.asn || r.org
+      ? `<div class="mono">${esc(r.asn)}</div><div class="muted" style="max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(r.org)}">${esc(r.org)}</div>`
+      : '<span class="muted">-</span>';
+
+    const unlockBadges = Object.entries(r.unlocks || {}).map(([k, v]) => {
+      const ok = v.includes('解锁');
+      return `<span class="badge ${ok ? 'b-green' : 'b-slate'}" style="margin:1px;">${esc(k)}:${esc(v)}</span>`;
+    }).join('');
+    const provTag = r.purity_provider
+      ? `<div class="muted" style="font-size:11px;">源: ${esc(r.purity_provider)}${r.purity_cached ? ' (缓存)' : ''}</div>`
+      : '';
+
+    return `<tr class="${r.status === 'failed' ? 'dead' : ''}">
+      <td><input type="checkbox" ${checked} onchange="toggleSelectByIdx(${Number(r.index)}, this.checked)" /></td>
+      <td>
+        <div class="node-title" title="${esc(r.name)}"><span class="muted">#${r.index}</span> ${esc(r.name)}</div>
+        <div class="muted">${esc(r.protocol)}${r.error ? ' · <span style="color:#fca5a5">' + esc(r.error.slice(0,40)) + '</span>' : ''}</div>
+      </td>
+      <td>${renderStatusBadge(r)}</td>
+      <td>${renderLatency(r.latency_ms)}</td>
+      <td>${spdHtml}</td>
+      <td>${ipHtml}</td>
+      <td>${locHtml}</td>
+      <td>${renderIpType(r)}</td>
+      <td>${renderPurity(r)}</td>
+      <td>${renderRisk(r)}</td>
+      <td>${orgHtml}</td>
+      <td>${unlockBadges}${provTag}</td>
+      <td><button class="btn btn-sm" onclick="showDetailByIdx(${Number(r.index)})">查看</button></td>
+    </tr>`;
+  }).join('');
+
+  updateRenamePreview(list);
+}
+
+function toggleSelectByIdx(idx, checked) {
+  const r = resultsByIndex.get(idx);
+  if (!r) return;
+  if (checked) selectedNames.add(r.name);
+  else selectedNames.delete(r.name);
+  updateRunButtons();
+}
+
+function toggleSelectAll(checked) {
+  const list = getFilteredResults();
+  for (const r of list) {
+    if (checked) selectedNames.add(r.name);
+    else selectedNames.delete(r.name);
+  }
+  renderTable();
+  updateRunButtons();
+}
+
+function formatPreviewName(tpl, r, seq) {
+  const map = {
+    flag: r.flag || '🌐',
+    cc: r.country_code || 'XX',
+    country: r.country || r.country_code || '未知',
+    city: r.city || '',
+    name: r.name,
+    index: String(seq).padStart(2, '0'),
+    speed: r.avg_mb_s > 0 ? `${r.avg_mb_s.toFixed(1)}MB/s` : '0MB/s',
+    peak: r.peak_mb_s > 0 ? `${r.peak_mb_s.toFixed(1)}MB/s` : '0MB/s',
+    latency: r.latency_ms != null ? `${Math.round(r.latency_ms)}ms` : '-',
+    ip_type: r.ip_type || '未知',
+    risk: r.risk_score != null ? String(r.risk_score) : '-',
+    purity: r.purity_score != null ? String(r.purity_score) : '-',
+    grade: r.grade || '-',
+    ip: r.exit_ip || '-',
+    asn: r.asn || '-',
+  };
+  return tpl.replace(/\{(\w+)\}/g, (m, k) => (k in map ? map[k] : m)).replace(/\s+/g, ' ').trim();
+}
+
+function updateRenamePreview(list) {
+  const items = list || getFilteredResults();
+  const tpl = document.getElementById('renameTpl').value;
+  const el = document.getElementById('renamePreview');
+  if (!items.length) {
+    el.innerHTML = '可用模板变量：<code>{flag}</code> <code>{country}</code> <code>{cc}</code> <code>{city}</code> <code>{name}</code> <code>{index}</code> <code>{speed}</code> <code>{latency}</code> <code>{ip_type}</code> <code>{risk}</code> <code>{purity}</code> <code>{grade}</code>';
+    return;
+  }
+  const sample = formatPreviewName(tpl, items[0], 1);
+  el.innerHTML = `重命名预览（命中 ${items.length} 个节点）：<strong style="color:#6ee7b7;">${esc(sample)}</strong> &nbsp;·&nbsp; <span class="muted">支持变量 {flag} {country} {cc} {city} {name} {index} {speed} {latency} {ip_type} {risk} {purity} {grade}</span>`;
+}
+
+async function doExport(kind) {
+  const f = getFilterCriteria();
+  const payload = {
+    profile_path: document.getElementById('profileSelect').value || summary.profile_path || '',
+    alive_only: f.alive_only,
+    min_speed_mb_s: f.min_speed_mb_s,
+    max_latency_ms: f.max_latency_ms,
+    max_risk_score: f.max_risk_score,
+    residential_only: f.residential_only,
+    exclude_broadcast: f.exclude_broadcast,
+    keyword: f.keyword,
+    selected_names: selectedNames.size > 0 ? Array.from(selectedNames) : [],
+    sort_by: f.sort_by,
+    rename_template: document.getElementById('renameTpl').value,
+    keep_original_groups: appConfig?.export?.keep_original_groups ?? true,
+    add_filtered_group: appConfig?.export?.add_filtered_group ?? true,
+    filtered_group_name: appConfig?.export?.filtered_group_name || '🏆 优选节点',
+  };
+  try {
+    const res = await api(`/api/export/${kind}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    const ts = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+    a.download = `clashbench_${ts}.${kind}`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    toast(`已导出 ${kind.toUpperCase()} 文件！`);
+  } catch (e) {
+    toast('导出失败: ' + e.message);
+  }
+}
+
+function showDetailByIdx(idx) {
+  const r = resultsByIndex.get(idx);
+  if (!r) return;
+  document.getElementById('detailTitle').textContent = `节点详情 · ${r.name}`;
+  const flags = (r.risk_flags && r.risk_flags.length)
+    ? r.risk_flags.map(x => `<span class="badge b-red">${esc(x)}</span>`).join(' ')
+    : '<span class="badge b-green">无明显风险标签</span>';
+  document.getElementById('detailBody').innerHTML = `
+    <div style="margin-bottom:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <span class="badge b-blue">${esc(r.protocol)}</span>
+      <span class="badge b-slate">${esc(r.server)}:${esc(r.port)}</span>
+      ${r.exit_ip ? `<a class="badge b-purple" href="https://cleanip.io/ip/${encodeURIComponent(r.exit_ip)}" target="_blank">在 CleanIP.io 查看 ${esc(r.exit_ip)} ↗</a>` : ''}
+    </div>
+    <div style="margin-bottom:10px;"><strong>风险标签：</strong> ${flags}</div>
+    ${r.purity_error ? `<div class="notice warn">纯净度错误：${esc(r.purity_error)}</div>` : ''}
+    <div style="font-weight:600;margin-bottom:6px;">检测源原始 JSON：</div>
+    <pre class="json-view">${esc(JSON.stringify(r.purity_raw || r, null, 2))}</pre>
+  `;
+  document.getElementById('detailModal').classList.add('open');
+}
+
+function closeDetail() { document.getElementById('detailModal').classList.remove('open'); }
+
+// ── Import Profile Modal ────────────────────────────────────────────────────
+function openImportModal() { document.getElementById('importModal').classList.add('open'); }
+function closeImportModal() { document.getElementById('importModal').classList.remove('open'); }
+
+async function uploadLocalYaml() {
+  const inp = document.getElementById('importFileInput');
+  if (!inp.files || !inp.files.length) { toast('请先选择一个 .yaml 文件'); return; }
+  const file = inp.files[0];
+  try {
+    const content = await file.text();
+    const res = await (await api('/api/profiles/upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename: file.name, content }),
+    })).json();
+    await loadProfiles();
+    if (res.profile?.path) {
+      document.getElementById('profileSelect').value = res.profile.path;
+      summary.profile_path = '';
+      await onProfileChange();
+    }
+    closeImportModal();
+    toast(`已成功导入 ${file.name}（共 ${res.proxy_count} 个节点）`);
+  } catch (e) {
+    toast('导入失败: ' + e.message);
+  }
+}
+
+async function importFromUrl() {
+  const url = document.getElementById('importUrlInput').value.trim();
+  const name = document.getElementById('importNameInput').value.trim();
+  if (!url) { toast('请粘贴 Clash 订阅链接'); return; }
+  try {
+    toast('正在拉取订阅...');
+    const res = await (await api('/api/profiles/import-url', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url, name }),
+    })).json();
+    await loadProfiles();
+    if (res.profile?.path) {
+      document.getElementById('profileSelect').value = res.profile.path;
+      summary.profile_path = '';
+      await onProfileChange();
+    }
+    closeImportModal();
+    toast(`订阅导入成功（共 ${res.proxy_count} 个节点）`);
+  } catch (e) {
+    toast('拉取失败: ' + e.message);
+  }
+}
+
+// ── Settings Modal ──────────────────────────────────────────────────────────
+let editSpeedProviders = [];
+
+async function openSettings(tab = 'purity') {
+  await loadConfig();
+  document.getElementById('cfgPurityProvider').value = appConfig.purity.provider;
+  document.getElementById('cfgPurityFallback').value = appConfig.purity.fallback_provider;
+  document.getElementById('cfgCleanipKey').value = appConfig.purity.cleanip_api_key || '';
+  document.getElementById('cfgCleanipCap').value = appConfig.purity.cleanip_max_queries_per_run || 0;
+  document.getElementById('cfgProxycheckKey').value = appConfig.purity.proxycheck_api_key || '';
+  document.getElementById('cfgIp2locKey').value = appConfig.purity.ip2location_api_key || '';
+  document.getElementById('cfgAbuseipdbKey').value = appConfig.purity.abuseipdb_api_key || '';
+  document.getElementById('cfgVpnapiKey').value = appConfig.purity.vpnapi_key || '';
+  document.getElementById('cfgIpapiIsKey').value = appConfig.purity.ipapi_is_key || '';
+  document.getElementById('cfgCacheTtl').value = appConfig.purity.cache_ttl_hours ?? 24;
+
+  const cp = appConfig.purity.custom || {};
+  document.getElementById('cfgCustomPurityUrl').value = cp.url_template || '';
+  document.getElementById('cfgCustomPurityProxy').value = String(!!cp.use_proxy);
+  document.getElementById('cfgCustomPurityHeaders').value = JSON.stringify(cp.headers || {});
+  document.getElementById('cfgCustomPurityMap').value = JSON.stringify(cp.field_map || {}, null, 2);
+
+  document.getElementById('cfgLatencyUrl').value = appConfig.speedtest.latency_url;
+  document.getElementById('cfgDlConc').value = appConfig.speedtest.download_concurrency;
+  document.getElementById('cfgMaxLatSpeed').value = appConfig.speedtest.max_latency_for_speedtest_ms;
+  editSpeedProviders = JSON.parse(JSON.stringify(appConfig.speedtest.providers || []));
+  renderSpeedProvidersEditor();
+
+  document.getElementById('cfgMihomoBin').value = appConfig.mihomo_binary || '';
+  document.getElementById('cfgClashDir').value = appConfig.clash_data_dir || '';
+  document.getElementById('cfgCustomProfile').value = appConfig.custom_profile_path || '';
+  document.getElementById('cfgProbeConc').value = appConfig.probe_concurrency || 10;
+  document.getElementById('cfgFilteredGroupName').value = appConfig.export.filtered_group_name || '🏆 优选节点';
+  document.getElementById('cfgKeepOrigGroups').checked = appConfig.export.keep_original_groups ?? true;
+  document.getElementById('cfgAddFilteredGroup').checked = appConfig.export.add_filtered_group ?? true;
+
+  try {
+    const cs = await (await api('/api/cache/stats')).json();
+    const pairs = Object.entries(cs.providers || {}).map(([k, v]) => `${k}: ${v}`).join('，');
+    document.getElementById('cacheStatsText').textContent = `当前已缓存 IP：${pairs || '0'}`;
+  } catch {}
+
+  switchTab(tab);
+  document.getElementById('settingsModal').classList.add('open');
+}
+
+function closeSettings() { document.getElementById('settingsModal').classList.remove('open'); }
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('.tab-pane').forEach(p => p.style.display = p.id === `tab-${tab}` ? 'block' : 'none');
+}
+
+function renderSpeedProvidersEditor() {
+  const el = document.getElementById('speedProvidersList');
+  el.innerHTML = editSpeedProviders.map((p, i) => `
+    <div class="provider-item">
+      <div class="form-grid">
+        <div class="field"><label>ID</label><input type="text" value="${esc(p.id)}" onchange="editSpeedProviders[${i}].id=this.value" /></div>
+        <div class="field"><label>显示名称</label><input type="text" value="${esc(p.name)}" onchange="editSpeedProviders[${i}].name=this.value" /></div>
+        <div class="field"><label>单次上限 (MB)</label><input type="number" value="${Math.round((p.max_bytes||10485760)/1048576)}" min="1" onchange="editSpeedProviders[${i}].max_bytes=Number(this.value)*1048576" /></div>
+        <div class="field"><label>测速时长上限 (秒)</label><input type="number" value="${p.duration_sec||8}" min="2" onchange="editSpeedProviders[${i}].duration_sec=Number(this.value)" /></div>
+      </div>
+      <div class="row" style="margin-top:8px;">
+        <input type="text" style="flex:1;" value="${esc(p.url)}" placeholder="https://..." onchange="editSpeedProviders[${i}].url=this.value" />
+        <button class="btn btn-danger btn-sm" onclick="editSpeedProviders.splice(${i},1);renderSpeedProvidersEditor();">删除</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function addSpeedProvider() {
+  const n = editSpeedProviders.length + 1;
+  editSpeedProviders.push({
+    id: `custom_${n}`,
+    name: `自定义测速源 ${n}`,
+    url: 'https://speed.cloudflare.com/__down?bytes=10485760',
+    method: 'GET',
+    headers: {},
+    max_bytes: 10485760,
+    timeout_sec: 12.0,
+    duration_sec: 8.0,
+    warmup_sec: 0.4,
+  });
+  renderSpeedProvidersEditor();
+}
+
+async function clearCache() {
+  const res = await (await api('/api/cache/clear', { method: 'POST' })).json();
+  document.getElementById('cacheStatsText').textContent = '当前已缓存 IP：0';
+  toast(`已清理 ${res.deleted} 条本地 IP 缓存`);
+}
+
+async function saveSettings() {
+  let customHeaders = {};
+  let customMap = {};
+  try { customHeaders = JSON.parse(document.getElementById('cfgCustomPurityHeaders').value || '{}'); }
+  catch { toast('自定义请求头 JSON 格式错误'); return; }
+  try { customMap = JSON.parse(document.getElementById('cfgCustomPurityMap').value || '{}'); }
+  catch { toast('自定义 JSON 字段路径映射格式错误'); return; }
+
+  const payload = {
+    mihomo_binary: document.getElementById('cfgMihomoBin').value.trim(),
+    clash_data_dir: document.getElementById('cfgClashDir').value.trim(),
+    custom_profile_path: document.getElementById('cfgCustomProfile').value.trim(),
+    probe_concurrency: parseInt(document.getElementById('cfgProbeConc').value) || 10,
+    speedtest: {
+      enabled: document.getElementById('chkSpeed').checked,
+      active_provider: document.getElementById('quickSpeedProvider').value,
+      latency_url: document.getElementById('cfgLatencyUrl').value.trim(),
+      download_concurrency: parseInt(document.getElementById('cfgDlConc').value) || 1,
+      max_latency_for_speedtest_ms: parseInt(document.getElementById('cfgMaxLatSpeed').value) || 0,
+      providers: editSpeedProviders,
+    },
+    purity: {
+      enabled: document.getElementById('chkPurity').checked,
+      provider: document.getElementById('cfgPurityProvider').value,
+      fallback_provider: document.getElementById('cfgPurityFallback').value,
+      cleanip_api_key: document.getElementById('cfgCleanipKey').value.trim(),
+      cleanip_max_queries_per_run: parseInt(document.getElementById('cfgCleanipCap').value) || 0,
+      proxycheck_api_key: document.getElementById('cfgProxycheckKey').value.trim(),
+      ip2location_api_key: document.getElementById('cfgIp2locKey').value.trim(),
+      abuseipdb_api_key: document.getElementById('cfgAbuseipdbKey').value.trim(),
+      vpnapi_key: document.getElementById('cfgVpnapiKey').value.trim(),
+      ipapi_is_key: document.getElementById('cfgIpapiIsKey').value.trim(),
+      cache_ttl_hours: parseInt(document.getElementById('cfgCacheTtl').value) ?? 24,
+      custom: {
+        url_template: document.getElementById('cfgCustomPurityUrl').value.trim(),
+        use_proxy: document.getElementById('cfgCustomPurityProxy').value === 'true',
+        headers: customHeaders,
+        field_map: customMap,
+      },
+    },
+    unlock: {
+      enabled: document.getElementById('chkUnlock').checked,
+    },
+    export: {
+      rename_template: document.getElementById('renameTpl').value,
+      keep_original_groups: document.getElementById('cfgKeepOrigGroups').checked,
+      add_filtered_group: document.getElementById('cfgAddFilteredGroup').checked,
+      filtered_group_name: document.getElementById('cfgFilteredGroupName').value.trim() || '🏆 优选节点',
+    },
+  };
+
+  try {
+    await api('/api/config', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    await loadConfig();
+    await loadProfiles();
+    closeSettings();
+    toast('配置已保存！');
+  } catch (e) {
+    toast('保存失败: ' + e.message);
+  }
+}
+
+init();
+</script>
+</body>
+</html>

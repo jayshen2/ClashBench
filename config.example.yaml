@@ -1,0 +1,154 @@
+# ClashBench 配置示例文件
+# 首次运行程序会自动生成 config.yaml 并尝试自动识别本机 Mihomo 内核与 Clash 配置目录。
+# 你也可以直接复制本文件为 config.yaml 按需修改（config.yaml 已被 .gitignore 忽略，不会泄露密钥）。
+
+host: 127.0.0.1
+port: 8765
+
+# 留空将自动探测 Clash Verge Rev / Mihomo Party / 系统 PATH 中的 mihomo 内核
+mihomo_binary: ""
+# 留空将自动探测 Clash Verge Rev / Mihomo Party / FlClash 等客户端数据目录
+clash_data_dir: ""
+# 可选：指定额外的本地 Clash YAML 订阅文件路径
+custom_profile_path: ""
+
+# 阶段 1（连通性 / 延迟 / 出口 IP / 解锁）并发 Worker 槽位数
+probe_concurrency: 10
+
+speedtest:
+  enabled: true
+  active_provider: cloudflare
+  # 主测速源不可达时自动回退（兼容 Cloudflare Workers / EdgeTunnel 节点无法回连 speed.cloudflare.com）
+  fallback_provider: hetzner_us
+  latency_url: https://www.gstatic.com/generate_204
+  latency_timeout_sec: 6.0
+  latency_attempts: 2
+  # 下载测速并发数（建议保持 1~2，避免多节点同时抢占带宽导致测速偏低）
+  download_concurrency: 1
+  # 跳过下载测速的延迟阈值（ms，0 表示全部测速）
+  max_latency_for_speedtest_ms: 2500
+  providers:
+    - id: cloudflare
+      name: Cloudflare 全球CDN (25MB)
+      url: https://speed.cloudflare.com/__down?bytes=26214400
+      method: GET
+      headers: {}
+      max_bytes: 26214400
+      timeout_sec: 12.0
+      duration_sec: 8.0
+      warmup_sec: 0.4
+    - id: cloudflare_10m
+      name: Cloudflare 快速 (10MB)
+      url: https://speed.cloudflare.com/__down?bytes=10485760
+      method: GET
+      headers: {}
+      max_bytes: 10485760
+      timeout_sec: 10.0
+      duration_sec: 6.0
+      warmup_sec: 0.4
+    - id: hetzner_us
+      name: Hetzner 美东 (兼容 CF Workers)
+      url: https://ash-speed.hetzner.com/100MB.bin
+      method: GET
+      headers: {}
+      max_bytes: 26214400
+      timeout_sec: 12.0
+      duration_sec: 8.0
+      warmup_sec: 0.4
+    - id: hetzner_sin
+      name: Hetzner 新加坡 (兼容 CF Workers)
+      url: https://sin-speed.hetzner.com/100MB.bin
+      method: GET
+      headers: {}
+      max_bytes: 26214400
+      timeout_sec: 12.0
+      duration_sec: 8.0
+      warmup_sec: 0.4
+    - id: ovh
+      name: OVH 欧洲 (10MB)
+      url: https://proof.ovh.net/files/10Mb.dat
+      method: GET
+      headers: {}
+      max_bytes: 10485760
+      timeout_sec: 12.0
+      duration_sec: 8.0
+      warmup_sec: 0.4
+    - id: custom
+      name: 自定义测速地址
+      url: https://ash-speed.hetzner.com/100MB.bin
+      method: GET
+      headers: {}
+      max_bytes: 26214400
+      timeout_sec: 12.0
+      duration_sec: 8.0
+      warmup_sec: 0.4
+
+purity:
+  enabled: true
+  # 默认使用免 Key 开箱即用的 ippure；可选：
+  # cleanip | ippure | ipquery | proxycheck | ip_api | ip2location | ipapi_is | abuseipdb | vpnapi | custom
+  provider: ippure
+  # 主源无 Key 或触发限额时的自动降级源（设为 none 可关闭降级）
+  fallback_provider: ipquery
+  # CleanIP (https://cleanip.io/) 官方 API Key（可选，免费版每日 20 个不同 IP）
+  cleanip_api_key: ""
+  cleanip_lang: zh-cn
+  cleanip_base_url: https://api.cleanip.io
+  cleanip_use_batch: true
+  # 单次运行 CleanIP 最大查询数（0 = 不限；建议设为 15~20，速度最快节点优先查 CleanIP）
+  cleanip_max_queries_per_run: 0
+  # 以下各源 API Key 均为可选
+  proxycheck_api_key: ""
+  ip2location_api_key: ""
+  ipapi_is_key: ""
+  abuseipdb_api_key: ""
+  vpnapi_key: ""
+  exit_ip_urls:
+    - https://api.ipify.org?format=json
+    - https://1.1.1.1/cdn-cgi/trace
+    - https://ifconfig.me/ip
+  # 本地 SQLite 纯净度缓存有效期（小时），同一出口 IP 缓存期内不重复消耗额度
+  cache_ttl_hours: 24
+  timeout_sec: 10.0
+  # 自定义 HTTP JSON 纯净度源（当 provider: custom 时生效）
+  custom:
+    url_template: https://api.cleanip.io/api/v2/{ip}?lang=zh-cn
+    method: GET
+    use_proxy: false
+    headers: {}
+    field_map:
+      ip: ip
+      country: location.country
+      country_code: location.country_code
+      city: location.city
+      asn: asn.number
+      org: asn.name
+      purity_score: score.value
+      grade: score.grade
+      usage_type: ip_type.usage
+      is_residential: ""
+      fraud_score: ""
+
+unlock:
+  enabled: false
+  services:
+    - chatgpt
+    - claude
+    - gemini
+    - netflix
+    - tiktok
+  timeout_sec: 8.0
+
+export:
+  rename_template: "{flag} {name} | {speed} | {ip_type} | 风险{risk}"
+  keep_original_groups: true
+  add_filtered_group: true
+  filtered_group_name: "🏆 优选节点"
+  min_speed_mbps: 0.0
+  max_latency_ms: 0
+  max_risk_score: 100
+  min_purity_score: 0
+  residential_only: false
+  exclude_broadcast: false
+  alive_only: true
+  countries: []
