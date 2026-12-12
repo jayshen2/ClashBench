@@ -42,6 +42,8 @@ def test_config_roundtrip(tmp_path: Path):
     loaded = load_config(p)
     assert loaded.purity.cleanip_api_key == "cip_test_123"
     assert loaded.purity.provider == "ippure"
+    assert loaded.skip_high_latency is True
+    assert loaded.max_latency_threshold_ms == 1000
     assert len(loaded.speedtest.providers) >= 5
 
 
@@ -245,6 +247,119 @@ def test_web_api_basic(tmp_path: Path):
     # Clean up uploaded test file
     uploaded_path = Path(r_up.json()["profile"]["path"])
     uploaded_path.unlink(missing_ok=True)
+
+
+def test_skip_high_latency_on_and_off(tmp_path: Path, monkeypatch):
+    """Verify nodes > 1000ms skip speedtest & purity by default, and run all checks when disabled."""
+    import clashbench.engine as eng_mod
+    from clashbench.clash_source import ClashProfileInfo, LoadedProfile
+    from clashbench.mihomo_runner import WorkerSlot
+    from clashbench.speedtest.base import BaseSpeedTester, LatencyResult, SpeedResult
+    from clashbench.purity.base import BasePurityProvider
+
+    class _FakeRunner:
+        version = "v-test"
+
+        def __init__(self, *args, **kwargs):
+            self._slot_map: dict[int, str] = {}
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def acquire_slot(self, proxy_name: str):
+            idx = 0 if proxy_name == "FastNode" else 1
+            self._slot_map[idx] = proxy_name
+            return WorkerSlot(index=idx, group_name=f"g{idx}", port=10000 + idx)
+
+        def release_slot(self, slot):
+            return None
+
+    class _FakeSpeedTester(BaseSpeedTester):
+        def __init__(self):
+            self.download_called: list[str] = []
+
+        async def measure_latency(self, proxy_url: str) -> LatencyResult:
+            if proxy_url.endswith(":10000"):
+                return LatencyResult(ok=True, latency_ms=120.0)
+            return LatencyResult(ok=True, latency_ms=1350.0)
+
+        async def measure_download(self, proxy_url: str) -> SpeedResult:
+            self.download_called.append(proxy_url)
+            return SpeedResult(ok=True, avg_mb_s=15.0, peak_mb_s=20.0, provider_id="fake")
+
+    class _FakePurity(BasePurityProvider):
+        name = "fake_purity"
+        requires_proxy = False
+
+        def __init__(self):
+            self.checked_ips: list[str] = []
+
+        async def check_ip(self, ip: str, proxy_url: str | None = None) -> PurityResult:
+            self.checked_ips.append(ip)
+            return PurityResult(ok=True, provider=self.name, ip=ip, country_code="US", purity_score=90, risk_score=10, grade="A", ip_type="住宅IP", is_residential=True)
+
+    async def _fake_exit_ip(proxy_url: str, urls: list[str], timeout_sec: float = 6.0) -> str:
+        return "1.1.1.1" if proxy_url.endswith(":10000") else "2.2.2.2"
+
+    monkeypatch.setattr(eng_mod, "MihomoRunner", _FakeRunner)
+    monkeypatch.setattr(eng_mod, "fetch_exit_ip", _fake_exit_ip)
+
+    profile = LoadedProfile(
+        info=ClashProfileInfo(id="t", name="Test", path=str(tmp_path / "t.yaml"), source_type="custom", proxy_count=2),
+        raw_config={},
+        proxies=[
+            {"name": "FastNode", "type": "ss", "server": "1.1.1.1", "port": 443},
+            {"name": "SlowNode", "type": "ss", "server": "2.2.2.2", "port": 443},
+        ],
+        proxy_providers={},
+    )
+
+    # Case 1: Default skip_high_latency=True (threshold 1000ms) -> SlowNode skipped!
+    fake_st1 = _FakeSpeedTester()
+    fake_pu1 = _FakePurity()
+    monkeypatch.setattr(eng_mod, "create_speedtester", lambda *a, **kw: fake_st1)
+    monkeypatch.setattr(eng_mod, "create_purity_provider", lambda *a, **kw: fake_pu1)
+
+    cfg = AppConfig()
+    engine1 = BenchmarkEngine(data_dir=tmp_path / "d1")
+    res1 = asyncio.run(engine1.run(cfg, profile, RunOptions(profile_path=profile.info.path, bypass_cache=True)))
+    by_name1 = {r.name: r for r in res1}
+
+    assert by_name1["FastNode"].status == "done"
+    assert by_name1["FastNode"].avg_mb_s == 15.0
+    assert by_name1["FastNode"].purity_score == 90
+
+    assert by_name1["SlowNode"].alive is True
+    assert by_name1["SlowNode"].latency_ms == 1350.0
+    assert by_name1["SlowNode"].status == "skipped"
+    assert by_name1["SlowNode"].avg_mb_s == 0.0
+    assert by_name1["SlowNode"].exit_ip == ""
+    assert by_name1["SlowNode"].purity_score is None
+    assert fake_st1.download_called == ["http://127.0.0.1:10000"]
+    assert fake_pu1.checked_ips == ["1.1.1.1"]
+
+    # Case 2: User disables skip_high_latency=False -> SlowNode ALSO runs speedtest & purity!
+    fake_st2 = _FakeSpeedTester()
+    fake_pu2 = _FakePurity()
+    monkeypatch.setattr(eng_mod, "create_speedtester", lambda *a, **kw: fake_st2)
+    monkeypatch.setattr(eng_mod, "create_purity_provider", lambda *a, **kw: fake_pu2)
+
+    engine2 = BenchmarkEngine(data_dir=tmp_path / "d2")
+    res2 = asyncio.run(
+        engine2.run(
+            cfg,
+            profile,
+            RunOptions(profile_path=profile.info.path, skip_high_latency=False, bypass_cache=True),
+        )
+    )
+    by_name2 = {r.name: r for r in res2}
+    assert by_name2["SlowNode"].status == "done"
+    assert by_name2["SlowNode"].avg_mb_s == 15.0
+    assert by_name2["SlowNode"].purity_score == 90
+    assert set(fake_pu2.checked_ips) == {"1.1.1.1", "2.2.2.2"}
 
 
 def test_live_e2e_active_clash_profile(tmp_path: Path):

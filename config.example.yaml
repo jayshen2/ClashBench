@@ -14,6 +14,9 @@ custom_profile_path: ""
 
 # 阶段 1（连通性 / 延迟 / 出口 IP / 解锁）并发 Worker 槽位数
 probe_concurrency: 10
+# 默认开启：延迟超过阈值（默认 1000ms）的节点自动跳过下载测速、解锁与 IP 纯净度检测（可设为 false 关闭）
+skip_high_latency: true
+max_latency_threshold_ms: 1000
 
 speedtest:
   enabled: true
@@ -25,8 +28,8 @@ speedtest:
   latency_attempts: 2
   # 下载测速并发数（建议保持 1~2，避免多节点同时抢占带宽导致测速偏低）
   download_concurrency: 1
-  # 跳过下载测速的延迟阈值（ms，0 表示全部测速）
-  max_latency_for_speedtest_ms: 2500
+  # 额外测速延迟上限（ms，0 表示统一由顶层 skip_high_latency 控制）
+  max_latency_for_speedtest_ms: 0
   providers:
     - id: cloudflare
       name: Cloudflare 全球CDN (25MB)

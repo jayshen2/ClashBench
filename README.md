@@ -29,8 +29,9 @@
   - 原生对接 [CleanIP.io](https://cleanip.io/) 官方 API v2（支持 `/api/v2/batch` 批量查询）、`AbuseIPDB`、`vpnapi.io`、`ipapi.is`；
   - 内置 **自定义 HTTP JSON 字段映射**，未来可零代码接入任意新纯净度网站；
   - **自动出口 IP 去重 + SQLite 24h 本地缓存 + 速度优先配额分配 + 自动降级**，极大节省 API 额度。
-- **⚡ 可替换下载测速引擎**：
+- **⚡ 可替换下载测速引擎 & 高延迟自动跳过**：
   - 延迟探测高并发 + 下载测速低并发（避免多节点抢带宽导致测速偏低）；
+  - **默认开启高延迟跳过（> 1000ms）**：延迟超过阈值的节点自动跳过下载测速与 IP 纯净度检测，大幅提速并节省查询额度；可在看板顶部或设置中随时关闭或修改阈值；
   - 内置 Cloudflare（25MB/10MB）、Hetzner（美东/新加坡）、OVH，并支持在网页直接新增/替换任意测速文件 URL；
   - 自动回退机制：兼容 **Cloudflare Workers / EdgeTunnel** 节点无法回连 `speed.cloudflare.com` 的限制。
 - **🤖 可选 AI / 流媒体解锁检测**：支持一键检测 `ChatGPT`、`Claude`、`Gemini`、`Netflix`、`TikTok`。

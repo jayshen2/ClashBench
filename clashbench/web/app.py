@@ -82,6 +82,8 @@ class RunRequest(BaseModel):
     speedtest_provider: str | None = None
     purity_provider: str | None = None
     bypass_cache: bool = False
+    skip_high_latency: bool | None = None
+    max_latency_threshold_ms: int | None = None
 
 
 class ProfileUploadRequest(BaseModel):
@@ -239,7 +241,16 @@ def create_app(config_path: Path = DEFAULT_CONFIG_PATH) -> FastAPI:
         cur = _get_cfg()
         merged = cur.to_dict()
 
-        for top_key in ("host", "port", "mihomo_binary", "clash_data_dir", "custom_profile_path", "probe_concurrency"):
+        for top_key in (
+            "host",
+            "port",
+            "mihomo_binary",
+            "clash_data_dir",
+            "custom_profile_path",
+            "probe_concurrency",
+            "skip_high_latency",
+            "max_latency_threshold_ms",
+        ):
             if top_key in payload:
                 merged[top_key] = payload[top_key]
 
@@ -265,7 +276,7 @@ def create_app(config_path: Path = DEFAULT_CONFIG_PATH) -> FastAPI:
             latency_timeout_sec=float(speed_raw.get("latency_timeout_sec", 6.0)),
             latency_attempts=int(speed_raw.get("latency_attempts", 2)),
             download_concurrency=max(1, min(8, int(speed_raw.get("download_concurrency", 1)))),
-            max_latency_for_speedtest_ms=int(speed_raw.get("max_latency_for_speedtest_ms", 2500)),
+            max_latency_for_speedtest_ms=int(speed_raw.get("max_latency_for_speedtest_ms", 0)),
             providers=providers or SpeedtestConfig().providers,
         )
 
@@ -327,6 +338,8 @@ def create_app(config_path: Path = DEFAULT_CONFIG_PATH) -> FastAPI:
             clash_data_dir=str(merged.get("clash_data_dir", cur.clash_data_dir)),
             custom_profile_path=str(merged.get("custom_profile_path", "")),
             probe_concurrency=max(1, min(32, int(merged.get("probe_concurrency", 10)))),
+            skip_high_latency=bool(merged.get("skip_high_latency", True)),
+            max_latency_threshold_ms=max(100, int(merged.get("max_latency_threshold_ms", 1000))),
             speedtest=speed_cfg,
             purity=purity_cfg,
             unlock=unlock_cfg,
@@ -393,6 +406,8 @@ def create_app(config_path: Path = DEFAULT_CONFIG_PATH) -> FastAPI:
             speedtest_provider=req.speedtest_provider,
             purity_provider=req.purity_provider,
             bypass_cache=req.bypass_cache,
+            skip_high_latency=req.skip_high_latency,
+            max_latency_threshold_ms=req.max_latency_threshold_ms,
         )
 
         async def _runner_bg():

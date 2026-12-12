@@ -294,6 +294,12 @@
       </select>
 
       <label class="chk" style="margin-left:8px;"><input type="checkbox" id="chkUnlock" /> 平台解锁 (ChatGPT/Claude/Gemini/NF/TT)</label>
+      <label class="chk" style="margin-left:8px;" title="默认开启：延迟超过阈值的节点仅保留延迟结果，自动跳过下载测速、解锁与 IP 纯净度检测">
+        <input type="checkbox" id="chkSkipHighLat" checked onchange="toggleQuickMaxLat()" />
+        跳过高延迟 (&gt;
+      </label>
+      <input type="number" id="quickMaxLatMs" value="1000" min="100" step="100" style="width:76px;padding:4px 7px;" title="高延迟跳过阈值 (ms)" />
+      <span class="muted">ms 不测速/不查纯净度)</span>
       <label class="chk" style="margin-left:8px;"><input type="checkbox" id="chkBypassCache" /> 忽略缓存强制重查</label>
     </div>
 
@@ -562,6 +568,16 @@
           <input type="number" id="cfgProbeConc" min="1" max="32" value="10" />
         </div>
         <div class="field">
+          <label>高延迟自动跳过（默认开启）</label>
+          <label class="chk"><input type="checkbox" id="cfgSkipHighLat" checked /> 延迟超过阈值时跳过测速与纯净度检测</label>
+          <div class="row" style="margin-top:4px;">
+            <span class="muted">阈值：</span>
+            <input type="number" id="cfgMaxLatThreshold" min="100" step="100" value="1000" style="width:92px;" />
+            <span class="muted">ms</span>
+          </div>
+          <small>默认 1000ms，开启后高延迟节点不再耗费下载测速时间与纯净度查询额度</small>
+        </div>
+        <div class="field">
           <label>导出时新建优选节点组名称</label>
           <input type="text" id="cfgFilteredGroupName" value="🏆 优选节点" />
         </div>
@@ -679,6 +695,9 @@ async function loadConfig() {
   document.getElementById('chkSpeed').checked = appConfig.speedtest?.enabled ?? true;
   document.getElementById('chkPurity').checked = appConfig.purity?.enabled ?? true;
   document.getElementById('chkUnlock').checked = appConfig.unlock?.enabled ?? false;
+  document.getElementById('chkSkipHighLat').checked = appConfig.skip_high_latency ?? true;
+  document.getElementById('quickMaxLatMs').value = appConfig.max_latency_threshold_ms ?? 1000;
+  toggleQuickMaxLat();
   if (appConfig.export?.rename_template) {
     document.getElementById('renameTpl').value = appConfig.export.rename_template;
   }
@@ -691,6 +710,12 @@ function updateKeyBanner() {
   const chosen = document.getElementById('quickPurityProvider')?.value || appConfig?.purity?.provider || 'ippure';
   const showBanner = (chosen === 'cleanip') && !(appConfig?.purity?.cleanip_api_key || '').trim();
   document.getElementById('keyBanner').style.display = showBanner ? 'flex' : 'none';
+}
+
+function toggleQuickMaxLat() {
+  const on = document.getElementById('chkSkipHighLat')?.checked ?? true;
+  const inp = document.getElementById('quickMaxLatMs');
+  if (inp) inp.disabled = !on;
 }
 
 async function loadProfiles() {
@@ -863,6 +888,8 @@ async function startRun(selectedOnly) {
     speedtest_provider: document.getElementById('quickSpeedProvider').value,
     purity_provider: document.getElementById('quickPurityProvider').value,
     bypass_cache: document.getElementById('chkBypassCache').checked,
+    skip_high_latency: document.getElementById('chkSkipHighLat').checked,
+    max_latency_threshold_ms: parseInt(document.getElementById('quickMaxLatMs').value) || 1000,
   };
   if (selectedOnly && (!payload.node_names || !payload.node_names.length)) {
     toast('请先勾选至少一个节点'); return;
@@ -999,7 +1026,7 @@ function renderStatusBadge(r) {
     purity: ['查纯净度...', 'b-amber'],
     done: ['完成', 'b-green'],
     failed: ['不可用', 'b-red'],
-    skipped: ['已跳过', 'b-slate'],
+    skipped: r.alive ? ['高延迟跳过', 'b-amber'] : ['已跳过', 'b-slate'],
   };
   const [label, cls] = map[r.status] || [r.status, 'b-slate'];
   return `<span class="badge ${cls}">${label}</span>`;
@@ -1296,6 +1323,8 @@ async function openSettings(tab = 'purity') {
   document.getElementById('cfgClashDir').value = appConfig.clash_data_dir || '';
   document.getElementById('cfgCustomProfile').value = appConfig.custom_profile_path || '';
   document.getElementById('cfgProbeConc').value = appConfig.probe_concurrency || 10;
+  document.getElementById('cfgSkipHighLat').checked = appConfig.skip_high_latency ?? true;
+  document.getElementById('cfgMaxLatThreshold').value = appConfig.max_latency_threshold_ms ?? 1000;
   document.getElementById('cfgFilteredGroupName').value = appConfig.export.filtered_group_name || '🏆 优选节点';
   document.getElementById('cfgKeepOrigGroups').checked = appConfig.export.keep_original_groups ?? true;
   document.getElementById('cfgAddFilteredGroup').checked = appConfig.export.add_filtered_group ?? true;
@@ -1370,6 +1399,8 @@ async function saveSettings() {
     clash_data_dir: document.getElementById('cfgClashDir').value.trim(),
     custom_profile_path: document.getElementById('cfgCustomProfile').value.trim(),
     probe_concurrency: parseInt(document.getElementById('cfgProbeConc').value) || 10,
+    skip_high_latency: document.getElementById('cfgSkipHighLat').checked,
+    max_latency_threshold_ms: parseInt(document.getElementById('cfgMaxLatThreshold').value) || 1000,
     speedtest: {
       enabled: document.getElementById('chkSpeed').checked,
       active_provider: document.getElementById('quickSpeedProvider').value,

@@ -160,6 +160,8 @@ class RunOptions:
     speedtest_provider: str | None = None
     purity_provider: str | None = None
     bypass_cache: bool = False
+    skip_high_latency: bool | None = None
+    max_latency_threshold_ms: int | None = None
 
 
 class BenchmarkEngine:
@@ -302,6 +304,16 @@ class BenchmarkEngine:
         do_speed = cfg.speedtest.enabled if options.run_speedtest is None else options.run_speedtest
         do_purity = cfg.purity.enabled if options.run_purity is None else options.run_purity
         do_unlock = cfg.unlock.enabled if options.run_unlock is None else options.run_unlock
+        do_skip_high_lat = (
+            cfg.skip_high_latency
+            if options.skip_high_latency is None
+            else options.skip_high_latency
+        )
+        max_lat_threshold_ms = (
+            cfg.max_latency_threshold_ms
+            if options.max_latency_threshold_ms is None
+            else max(100, int(options.max_latency_threshold_ms))
+        )
 
         speedtester = create_speedtester(cfg.speedtest, options.speedtest_provider)
         primary_purity_name = (options.purity_provider or cfg.purity.provider or "cleanip").lower()
@@ -352,6 +364,18 @@ class BenchmarkEngine:
                             res.alive = True
                             res.latency_ms = lat.latency_ms
 
+                            # Skip speedtest, unlock, and purity checks for high-latency nodes when enabled
+                            if (
+                                do_skip_high_lat
+                                and max_lat_threshold_ms > 0
+                                and lat.latency_ms is not None
+                                and lat.latency_ms > max_lat_threshold_ms
+                            ):
+                                res.status = "skipped"
+                                res.error = f"延迟 {int(round(lat.latency_ms))}ms > {max_lat_threshold_ms}ms，已跳过测速与纯净度检测"
+                                await _emit("node_update", res.to_dict())
+                                return
+
                             # Fetch exit IP (needed for deduplicated IP purity checks)
                             if do_purity:
                                 res.exit_ip = await fetch_exit_ip(
@@ -380,6 +404,12 @@ class BenchmarkEngine:
 
                 await asyncio.gather(*[_probe_node(r) for r in self.results])
 
+                skipped_high_lat = [r for r in self.results if r.alive and r.status == "skipped"]
+                if skipped_high_lat:
+                    await _notice(
+                        f"已跳过 {len(skipped_high_lat)} 个高延迟节点（延迟 > {max_lat_threshold_ms}ms），不进行测速与纯净度检测（取消勾选「跳过高延迟」可关闭）"
+                    )
+
                 # ── Stage 2: Download Speedtest (low concurrency for accurate MB/s) ───
                 if do_speed and not self._cancel_event.is_set():
                     self.stage = "speedtesting"
@@ -389,7 +419,9 @@ class BenchmarkEngine:
                     alive_nodes = [
                         r
                         for r in self.results
-                        if r.alive and (max_lat <= 0 or (r.latency_ms is not None and r.latency_ms <= max_lat))
+                        if r.alive
+                        and r.status != "skipped"
+                        and (max_lat <= 0 or (r.latency_ms is not None and r.latency_ms <= max_lat))
                     ]
                     # Test lowest-latency nodes first so the UI populates fastest nodes early
                     alive_nodes.sort(key=lambda r: r.latency_ms if r.latency_ms is not None else 99999.0)
@@ -429,11 +461,11 @@ class BenchmarkEngine:
                     self.stage = "purity"
                     await _emit("state", self.summary())
 
-                    # Group alive nodes by unique exit IP
+                    # Group alive nodes by unique exit IP (excluding high-latency skipped nodes)
                     ip_to_nodes: dict[str, list[NodeBenchmarkResult]] = {}
                     no_ip_nodes: list[NodeBenchmarkResult] = []
                     for r in self.results:
-                        if not r.alive:
+                        if not r.alive or r.status == "skipped":
                             continue
                         if r.exit_ip:
                             ip_to_nodes.setdefault(r.exit_ip, []).append(r)
@@ -453,9 +485,9 @@ class BenchmarkEngine:
                             f"存活节点共解析出 {len(unique_ips)} 个去重出口 IP（已自动去重并启用 {cfg.purity.cache_ttl_hours}h 本地缓存）"
                         )
 
-                    # Mark nodes as purity-checking
+                    # Mark eligible alive nodes as purity-checking
                     for r in self.results:
-                        if r.alive:
+                        if r.alive and r.status != "skipped":
                             r.status = "purity"
                     await _emit("state", self.summary())
 

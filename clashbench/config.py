@@ -151,7 +151,7 @@ class SpeedtestConfig:
     latency_timeout_sec: float = 6.0
     latency_attempts: int = 2
     download_concurrency: int = 1  # Keep 1-2 for accurate bandwidth measurement
-    max_latency_for_speedtest_ms: int = 2500  # Skip speedtest if latency exceeds this (0 = test all)
+    max_latency_for_speedtest_ms: int = 0  # Legacy extra speedtest cap (0 = controlled by skip_high_latency)
     providers: list[SpeedtestProviderConfig] = field(
         default_factory=lambda: [
             SpeedtestProviderConfig(
@@ -300,6 +300,8 @@ class AppConfig:
     clash_data_dir: str = field(default_factory=detect_clash_data_dir)
     custom_profile_path: str = ""
     probe_concurrency: int = 10  # Parallel workers for latency / exit IP / unlock
+    skip_high_latency: bool = True  # Skip speedtest & IP purity for high-latency nodes by default
+    max_latency_threshold_ms: int = 1000  # Threshold (ms) when skip_high_latency is enabled
     speedtest: SpeedtestConfig = field(default_factory=SpeedtestConfig)
     purity: PurityConfig = field(default_factory=PurityConfig)
     unlock: UnlockConfig = field(default_factory=UnlockConfig)
@@ -346,6 +348,8 @@ def load_config(path: Path = DEFAULT_CONFIG_PATH) -> AppConfig:
         clash_data_dir=str(raw.get("clash_data_dir") or detect_clash_data_dir()),
         custom_profile_path=str(raw.get("custom_profile_path", "")),
         probe_concurrency=max(1, min(32, int(raw.get("probe_concurrency", 10)))),
+        skip_high_latency=bool(raw.get("skip_high_latency", True)),
+        max_latency_threshold_ms=max(100, int(raw.get("max_latency_threshold_ms", 1000))),
         speedtest=_merge_dataclass(SpeedtestConfig, raw.get("speedtest")),
         purity=_merge_dataclass(PurityConfig, raw.get("purity")),
         unlock=_merge_dataclass(UnlockConfig, raw.get("unlock")),
