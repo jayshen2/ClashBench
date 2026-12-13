@@ -1,7 +1,7 @@
 # ⚡ ClashBench
 
 <p align="center">
-  <strong>轻量级本地 Clash / Mihomo 节点并发测速、多源 IP 纯净度检测与智能筛选导出工具</strong>
+  <strong>轻量级本地 Clash / Mihomo 节点并发测速、多源 IP 纯净度检测工具</strong>
 </p>
 
 <p align="center">
