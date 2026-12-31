@@ -90,7 +90,7 @@ jobs:
 
           ver = "${{ steps.ver.outputs.version }}"
           label = "${{ matrix.label }}"
-          bundle_dir = pathlib.Path("dist") / f"ClashBench-v{ver}-{label}"
+          bundle_dir = (pathlib.Path("dist") / f"ClashBench-v{ver}-{label}").resolve()
           exe = bundle_dir / "${{ matrix.exe }}"
           mihomo = bundle_dir / "${{ matrix.mihomo }}"
 
