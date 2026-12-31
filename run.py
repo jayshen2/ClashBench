@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import socket
+import sys
 import threading
 import time
 import webbrowser
@@ -11,6 +12,7 @@ import webbrowser
 import httpx
 import uvicorn
 
+from clashbench import __version__
 from clashbench.config import DEFAULT_CONFIG_PATH, load_config
 from clashbench.web.app import create_app
 
@@ -57,10 +59,11 @@ def main() -> None:
 
     url = f"http://{host}:{port}"
     print("=" * 62)
-    print("  ClashBench - Clash 节点测速 & 多源 IP 纯净度检测工具")
+    print(f"  ClashBench v{__version__} - Clash 节点测速 & 多源 IP 纯净度检测工具")
     print(f"  面板地址  : {url}")
     print(f"  Mihomo内核: {cfg.mihomo_binary}")
     print(f"  Clash目录 : {cfg.clash_data_dir or '(未检测到，可在面板中导入 YAML/订阅链接)'}")
+    print("  提示      : 关闭此窗口或按 Ctrl+C 即可退出")
     print("=" * 62)
 
     if not args.no_browser:
@@ -74,4 +77,15 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass
+    except Exception as exc:
+        print(f"\n[ClashBench] 启动失败: {exc}", file=sys.stderr)
+        if getattr(sys, "frozen", False):
+            try:
+                input("\n按回车键退出...")
+            except EOFError:
+                pass
+        sys.exit(1)

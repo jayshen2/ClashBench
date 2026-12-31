@@ -58,14 +58,28 @@ flowchart LR
 
 ## 🚀 快速开始
 
-### 环境要求
+### 方式一：下载即用（推荐，免装 Python 与 Mihomo）
+
+前往 [GitHub Releases](https://github.com/jayshen2/ClashBench/releases) 下载对应系统的便携压缩包（已内置独立可执行程序与官方 Mihomo 内核，**解压即用**）：
+
+- **Windows (x64)**：下载 `ClashBench-*-windows-x64.zip` → 解压 → 双击 **`ClashBench.exe`**（自动打开浏览器面板 `http://127.0.0.1:8765`）
+- **macOS (Apple Silicon)**：下载 `ClashBench-*-macos-arm64.tar.gz` → 解压 → 运行 `./ClashBench`（首次运行如遇系统拦截，请在解压目录执行 `xattr -cr .` 后重试）
+- **Linux (x64)**：下载 `ClashBench-*-linux-x64.tar.gz` → 解压 → 运行 `./ClashBench`
+
+> 所有配置（`config.yaml`）与本地缓存（`data/`）均保存在程序同级目录，移动文件夹后会自动重新定位同目录的 `mihomo` 内核，完全绿色便携。
+
+---
+
+### 方式二：源码运行
+
+#### 环境要求
 
 1. **Python 3.10+**（Windows 安装时请勾选 `Add Python to PATH`）
 2. **Mihomo 内核**：
    - 如果你已安装 **Clash Verge Rev** 或 **Mihomo Party**，ClashBench 会**自动识别**自带内核与当前订阅，无需额外下载；
    - 如果未安装上述客户端，可从 [MetaCubeX/mihomo Releases](https://github.com/MetaCubeX/mihomo/releases) 下载对应平台的 `mihomo` 可执行文件，在网页「设置 → Clash 与并发设置」中填入路径即可。
 
-### Windows 一键启动（推荐）
+#### Windows 一键启动
 
 ```bash
 git clone https://github.com/jayshen2/ClashBench.git
@@ -74,7 +88,7 @@ cd ClashBench
 
 双击 **`start.bat`**（首次运行会自动创建 `.venv` 虚拟环境并安装依赖，随后自动打开浏览器访问 `http://127.0.0.1:8765`）。
 
-### macOS / Linux 一键启动
+#### macOS / Linux 一键启动
 
 ```bash
 git clone https://github.com/jayshen2/ClashBench.git
@@ -83,7 +97,7 @@ chmod +x start.sh
 ./start.sh
 ```
 
-### 手动命令启动
+#### 手动命令启动
 
 ```bash
 python -m venv .venv
@@ -99,6 +113,15 @@ python run.py
 常用启动参数：
 - `python run.py --port 9000`：指定监听端口（默认 `8765`，若端口冲突会自动顺延）
 - `python run.py --no-browser`：启动后不自动弹出浏览器
+
+#### 自行打包便携版
+
+```bash
+pip install -r requirements.txt pyinstaller
+python build.py --download-mihomo --archive
+```
+
+打包完成后会在 `dist/` 目录生成对应当前平台的便携压缩包（如 `ClashBench-v1.1.0-windows-x64.zip`）。推送 `v*` 标签（如 `git tag v1.1.0 && git push origin v1.1.0`）时，GitHub Actions 会自动构建 Windows / macOS / Linux 三平台包并发布到 Releases。
 
 ---
 
@@ -150,6 +173,8 @@ python run.py
 
 ```text
 ClashBench/
+├── .github/workflows/release.yml # 三平台自动构建与 GitHub Releases 发布工作流
+├── build.py                     # 跨平台 PyInstaller + Mihomo 便携打包脚本
 ├── start.bat                    # Windows 一键安装依赖并启动
 ├── start.sh                     # macOS / Linux 一键安装依赖并启动
 ├── run.py                       # 服务入口（自动检测端口冲突）

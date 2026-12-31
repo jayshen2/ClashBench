@@ -16,9 +16,11 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
+from clashbench import __version__
 from clashbench.clash_source import discover_clash_profiles, load_clash_profile
 from clashbench.config import (
     AppConfig,
+    BUNDLE_DIR,
     CustomPurityConfig,
     DEFAULT_CONFIG_PATH,
     ExportConfig,
@@ -39,7 +41,7 @@ from clashbench.exporter import (
     format_node_name,
 )
 
-STATIC_DIR = Path(__file__).resolve().parent / "static"
+STATIC_DIR = BUNDLE_DIR / "clashbench" / "web" / "static"
 
 
 class EventBroadcaster:
@@ -116,7 +118,7 @@ class ExportRequest(BaseModel):
 
 
 def create_app(config_path: Path = DEFAULT_CONFIG_PATH) -> FastAPI:
-    app = FastAPI(title="ClashBench", version="1.0.0")
+    app = FastAPI(title="ClashBench", version=__version__)
     engine = BenchmarkEngine()
     broadcaster = EventBroadcaster()
     run_task_holder: dict[str, asyncio.Task | None] = {"task": None}
@@ -133,7 +135,7 @@ def create_app(config_path: Path = DEFAULT_CONFIG_PATH) -> FastAPI:
 
     @app.get("/api/health")
     async def api_health():
-        return {"ok": True, "app": "ClashBench", "version": "1.0.0"}
+        return {"ok": True, "app": "ClashBench", "version": __version__}
 
     @app.get("/api/profiles")
     async def api_profiles():

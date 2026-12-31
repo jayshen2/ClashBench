@@ -9,7 +9,7 @@ import yaml
 from fastapi.testclient import TestClient
 
 from clashbench.clash_source import discover_clash_profiles, load_clash_profile
-from clashbench.config import AppConfig, load_config, save_config
+from clashbench.config import AppConfig, detect_mihomo_binary, load_config, save_config
 from clashbench.engine import BenchmarkEngine, NodeBenchmarkResult, RunOptions
 from clashbench.exporter import (
     FilterCriteria,
@@ -45,6 +45,26 @@ def test_config_roundtrip(tmp_path: Path):
     assert loaded.skip_high_latency is True
     assert loaded.max_latency_threshold_ms == 1000
     assert len(loaded.speedtest.providers) >= 5
+
+
+def test_portable_bundled_mihomo_priority_and_stale_path_recovery(tmp_path: Path, monkeypatch):
+    import platform
+    import clashbench.config as cfg_mod
+
+    bin_name = "mihomo.exe" if platform.system().lower() == "windows" else "mihomo"
+    bundled = tmp_path / bin_name
+    bundled.write_bytes(b"fake-mihomo")
+    assert Path(detect_mihomo_binary(app_dir=tmp_path)) == bundled
+
+    # When a saved config points to a moved/deleted mihomo path, load_config recovers via auto-detection
+    monkeypatch.setattr(cfg_mod, "get_app_dir", lambda: tmp_path)
+    cfg_path = tmp_path / "config.yaml"
+    cfg_path.write_text(
+        yaml.safe_dump({"mihomo_binary": str(tmp_path / "nonexistent_dir" / bin_name)}, allow_unicode=True),
+        encoding="utf-8",
+    )
+    recovered = load_config(cfg_path)
+    assert Path(recovered.mihomo_binary) == bundled
 
 
 def test_cleanip_parser():

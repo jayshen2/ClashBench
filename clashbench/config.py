@@ -5,21 +5,53 @@ from __future__ import annotations
 import os
 import platform
 import shutil
+import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config.yaml"
-DEFAULT_DATA_DIR = PROJECT_ROOT / "data"
+
+def get_app_dir() -> Path:
+    """Return writable application directory (executable dir when frozen, repo root otherwise)."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent.parent
 
 
-def detect_mihomo_binary() -> str:
-    """Auto-detect an installed mihomo / verge-mihomo executable across Windows, macOS, and Linux."""
+def get_bundle_dir() -> Path:
+    """Return read-only bundled resources directory (PyInstaller _MEIPASS when frozen)."""
+    if getattr(sys, "frozen", False):
+        return Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    return Path(__file__).resolve().parent.parent
+
+
+APP_DIR = get_app_dir()
+BUNDLE_DIR = get_bundle_dir()
+PROJECT_ROOT = APP_DIR
+DEFAULT_CONFIG_PATH = APP_DIR / "config.yaml"
+DEFAULT_DATA_DIR = APP_DIR / "data"
+
+
+def _bundled_mihomo_candidates(app_dir: Path | None = None) -> list[Path]:
+    """Return portable bundled mihomo binary locations next to the executable/app directory."""
+    base = app_dir or get_app_dir()
+    if platform.system().lower() == "windows":
+        names = ("mihomo.exe", "verge-mihomo.exe")
+    else:
+        names = ("mihomo", "verge-mihomo")
+    paths: list[Path] = []
+    for sub in (base, base / "bin"):
+        for name in names:
+            paths.append(sub / name)
+    return paths
+
+
+def detect_mihomo_binary(app_dir: Path | None = None) -> str:
+    """Auto-detect bundled or installed mihomo / verge-mihomo executable across Windows, macOS, and Linux."""
     system = platform.system().lower()
-    candidates: list[Path] = []
+    candidates: list[Path] = list(_bundled_mihomo_candidates(app_dir))
 
     if system == "windows":
         local_app = Path(os.environ.get("LOCALAPPDATA", ""))
@@ -341,10 +373,16 @@ def load_config(path: Path = DEFAULT_CONFIG_PATH) -> AppConfig:
     raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     if not isinstance(raw, dict):
         raw = {}
+    raw_mihomo = str(raw.get("mihomo_binary") or "").strip()
+    if raw_mihomo and (Path(raw_mihomo).is_file() or shutil.which(raw_mihomo)):
+        resolved_mihomo = raw_mihomo
+    else:
+        resolved_mihomo = detect_mihomo_binary()
+
     cfg = AppConfig(
         host=str(raw.get("host", "127.0.0.1")),
         port=int(raw.get("port", 8765)),
-        mihomo_binary=str(raw.get("mihomo_binary") or detect_mihomo_binary()),
+        mihomo_binary=resolved_mihomo,
         clash_data_dir=str(raw.get("clash_data_dir") or detect_clash_data_dir()),
         custom_profile_path=str(raw.get("custom_profile_path", "")),
         probe_concurrency=max(1, min(32, int(raw.get("probe_concurrency", 10)))),

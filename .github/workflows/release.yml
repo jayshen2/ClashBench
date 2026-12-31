@@ -1,0 +1,178 @@
+name: Release Portable Builds
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Optional version tag (e.g. v1.1.0) for dry-run or manual build"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+      - name: Run unit tests
+        run: python -m pytest -v -k "not live"
+
+  build:
+    name: Build (${{ matrix.label }})
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: windows-x64
+            ext: zip
+            exe: ClashBench.exe
+            mihomo: mihomo.exe
+          - os: macos-latest
+            label: macos-arm64
+            ext: tar.gz
+            exe: ClashBench
+            mihomo: mihomo
+          - os: ubuntu-latest
+            label: linux-x64
+            ext: tar.gz
+            exe: ClashBench
+            mihomo: mihomo
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install runtime and PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Resolve build version
+        id: ver
+        shell: python
+        run: |
+          import os, pathlib
+          from clashbench import __version__
+          ref_name = os.environ.get("GITHUB_REF_NAME", "")
+          ref_type = os.environ.get("GITHUB_REF_TYPE", "")
+          manual = os.environ.get("INPUT_TAG", "").strip()
+          ver = (ref_name if ref_type == "tag" else (manual or f"v{__version__}")).lstrip("v")
+          with pathlib.Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as f:
+              f.write(f"version={ver}\n")
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+
+      - name: Build portable executable and bundle Mihomo
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python build.py --version "${{ steps.ver.outputs.version }}" --download-mihomo --archive
+
+      - name: Smoke test bundled executable and Mihomo
+        shell: python
+        run: |
+          import os, pathlib, subprocess, time, urllib.request, json
+
+          ver = "${{ steps.ver.outputs.version }}"
+          label = "${{ matrix.label }}"
+          bundle_dir = pathlib.Path("dist") / f"ClashBench-v{ver}-{label}"
+          exe = bundle_dir / "${{ matrix.exe }}"
+          mihomo = bundle_dir / "${{ matrix.mihomo }}"
+
+          assert exe.is_file(), f"Missing executable: {exe}"
+          assert mihomo.is_file(), f"Missing bundled mihomo: {mihomo}"
+
+          m_ver = subprocess.run([str(mihomo), "-v"], capture_output=True, text=True, timeout=15, check=True)
+          print("Mihomo version:", m_ver.stdout.strip())
+
+          proc = subprocess.Popen(
+              [str(exe), "--port", "18765", "--no-browser"],
+              cwd=str(bundle_dir),
+          )
+          try:
+              ok = False
+              for _ in range(40):
+                  if proc.poll() is not None:
+                      raise RuntimeError(f"Executable exited prematurely with code {proc.returncode}")
+                  try:
+                      with urllib.request.urlopen("http://127.0.0.1:18765/api/health", timeout=1) as resp:
+                          payload = json.loads(resp.read().decode("utf-8"))
+                          assert payload.get("app") == "ClashBench"
+                          assert payload.get("ok") is True
+                      with urllib.request.urlopen("http://127.0.0.1:18765/", timeout=2) as resp:
+                          html = resp.read().decode("utf-8")
+                          assert "ClashBench" in html
+                      with urllib.request.urlopen("http://127.0.0.1:18765/api/config", timeout=2) as resp:
+                          cfg = json.loads(resp.read().decode("utf-8"))
+                          assert pathlib.Path(cfg["mihomo_binary"]).resolve() == mihomo.resolve(), cfg["mihomo_binary"]
+                      ok = True
+                      break
+                  except Exception:
+                      time.sleep(0.5)
+              assert ok, "Timed out waiting for ClashBench health endpoint"
+              print("Smoke test passed!")
+          finally:
+              if os.name == "nt":
+                  subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
+              else:
+                  proc.terminate()
+                  try:
+                      proc.wait(timeout=5)
+                  except Exception:
+                      proc.kill()
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: clashbench-${{ matrix.label }}
+          path: dist/ClashBench-v${{ steps.ver.outputs.version }}-${{ matrix.label }}.${{ matrix.ext }}
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: release-assets
+        run: |
+          sha256sum ClashBench-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          body: |
+            ### 📥 下载即用（免装 Python & 内置 Mihomo 内核）
+
+            直接下载对应系统的便携压缩包，解压后即可运行，无需安装 Python 或单独下载 Mihomo：
+
+            - **Windows (x64)**：下载 `ClashBench-*-windows-x64.zip` → 解压 → 双击 **`ClashBench.exe`**
+            - **macOS (Apple Silicon)**：下载 `ClashBench-*-macos-arm64.tar.gz` → 解压 → 终端执行 `./ClashBench`（如遇系统未签名提示，先在解压目录执行 `xattr -cr .`）
+            - **Linux (x64)**：下载 `ClashBench-*-linux-x64.tar.gz` → 解压 → 终端执行 `./ClashBench`
+
+            所有配置文件（`config.yaml`）与缓存记录（`data/`）均保存在程序同级目录，完全绿色便携。
+          files: |
+            release-assets/ClashBench-*
+            release-assets/SHA256SUMS.txt
